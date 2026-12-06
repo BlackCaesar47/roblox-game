@@ -1,0 +1,215 @@
+-- LocalScript (StarterPlayerScripts.Client.Mining)
+-- One click = one swing. Swing animation, rock shake, chips, sparks, flash, damage numbers,
+-- HP bar, camera shake, sounds, rock-break burst, meteor impacts and level-up sparkles.
+local Players, RS, CS, TS, Debris = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("CollectionService"), game:GetService("TweenService"), game:GetService("Debris")
+local plr = Players.LocalPlayer
+local U = require(script.Parent:WaitForChild("UIKit"))
+local C, R, new, corner = U.C, U.R, U.new, U.corner
+local Fx = R:WaitForChild("Fx")
+local fxFolder = Instance.new("Folder"); fxFolder.Name = "MiningFx"; fxFolder.Parent = workspace
+
+local function sfx(id, pos, vol, speed)
+	if not id or id == "" then return end
+	local a = Instance.new("Attachment"); a.Parent = workspace.Terrain; a.WorldPosition = pos
+	local s = Instance.new("Sound"); s.SoundId = id; s.Volume = vol; s.PlaybackSpeed = (speed or 1) * (0.92 + math.random() * 0.16)
+	s.RollOffMinDistance, s.RollOffMaxDistance = 8, 140; s.Parent = a; s:Play()
+	Debris:AddItem(a, 4)
+end
+
+local function crystalColor(node)
+	local o = C.OreInfo[node:GetAttribute("Ore") or ""]
+	return o and o.Color or node.Color
+end
+
+-- particle burst: rock chips + sparks (+ dust and a light flash for big moments)
+local function burst(pos, color, chips, speed, size, dust)
+	local holder = Instance.new("Part"); holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Transparency, holder.Size, holder.Position = 1, Vector3.one * 0.2, pos; holder.Parent = fxFolder
+	local c = Instance.new("ParticleEmitter")
+	c.Color = ColorSequence.new(color); c.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0)})
+	c.Lifetime = NumberRange.new(0.45, 0.9); c.Speed = NumberRange.new(speed * 0.5, speed); c.SpreadAngle = Vector2.new(75, 75)
+	c.Acceleration = Vector3.new(0, -80, 0); c.Drag = 1.5; c.Rotation = NumberRange.new(0, 360); c.RotSpeed = NumberRange.new(-400, 400)
+	c.LightEmission = 0.2; c.Enabled = false; c.Parent = holder; c:Emit(chips)
+	local sp = Instance.new("ParticleEmitter")
+	sp.Color = ColorSequence.new(Color3.fromRGB(255, 240, 190), color); sp.LightEmission = 1
+	sp.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, size * 0.45), NumberSequenceKeypoint.new(1, 0)})
+	sp.Lifetime = NumberRange.new(0.12, 0.3); sp.Speed = NumberRange.new(speed * 0.8, speed * 1.5); sp.SpreadAngle = Vector2.new(90, 90)
+	sp.Enabled = false; sp.Parent = holder; sp:Emit(math.ceil(chips * 0.7))
+	if dust then
+		local d = Instance.new("ParticleEmitter")
+		d.Color = ColorSequence.new(Color3.fromRGB(190, 180, 165)); d.Transparency = NumberSequence.new(0.35, 1)
+		d.Size = NumberSequence.new(2, 5); d.Lifetime = NumberRange.new(0.8, 1.3); d.Speed = NumberRange.new(3, 8); d.SpreadAngle = Vector2.new(180, 180)
+		d.Drag = 3; d.Enabled = false; d.Parent = holder; d:Emit(14)
+		local l = Instance.new("PointLight"); l.Color, l.Range, l.Brightness = color, 22, 5; l.Parent = holder
+		TS:Create(l, TweenInfo.new(0.5), {Brightness = 0}):Play()
+	end
+	Debris:AddItem(holder, 2)
+end
+
+local function flash(node)
+	local h = Instance.new("Highlight"); h.Adornee = node; h.FillColor = Color3.new(1, 1, 1); h.FillTransparency = 0.35
+	h.OutlineTransparency = 1; h.DepthMode = Enum.HighlightDepthMode.Occluded; h.Parent = fxFolder
+	TS:Create(h, TweenInfo.new(0.18), {FillTransparency = 1}):Play(); Debris:AddItem(h, 0.25)
+end
+
+-- the rock wobbles a little when hit (only on your screen, it doesn't really move)
+local shaking = setmetatable({}, {__mode = "k"})
+local function shakeNode(node)
+	if shaking[node] then return end
+	shaking[node] = true
+	local parts = {node}
+	for _, p in node:GetChildren() do if p:IsA("BasePart") then table.insert(parts, p) end end
+	local orig = {}
+	for i, p in parts do orig[i] = p.CFrame end
+	task.spawn(function()
+		for k = 1, 4 do
+			local amt = 0.18 * (1 - k / 5)
+			local off = CFrame.new((math.random() - 0.5) * amt * 2, 0, (math.random() - 0.5) * amt * 2) * CFrame.Angles(0, 0, (math.random() - 0.5) * amt * 0.3)
+			for i, p in parts do if p.Parent then p.CFrame = orig[i] * off end end
+			task.wait(0.03)
+		end
+		for i, p in parts do if p.Parent then p.CFrame = orig[i] end end
+		shaking[node] = nil
+	end)
+end
+
+local function popNumber(pos, text, color)
+	local a = Instance.new("Attachment"); a.Parent = workspace.Terrain; a.WorldPosition = pos
+	local b = Instance.new("BillboardGui"); b.Size = UDim2.fromOffset(90, 34); b.AlwaysOnTop = true; b.Adornee = a; b.Parent = a
+	local t = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = text, TextColor3 = color, TextScaled = true,
+		Font = Enum.Font.GothamBlack, TextStrokeTransparency = 0.2}, b)
+	TS:Create(b, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {StudsOffset = Vector3.new(math.random(-10, 10) / 10, 3, 0)}):Play()
+	TS:Create(t, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+	Debris:AddItem(a, 0.8)
+end
+
+local bars = {}
+local function showBar(node)
+	local b = bars[node]
+	if not b then
+		local gui = Instance.new("BillboardGui"); gui.Size = UDim2.fromOffset(110, 26); gui.StudsOffset = Vector3.new(0, node.Size.Y / 2 + 3.5, 0)
+		gui.AlwaysOnTop = true; gui.Adornee = node; gui.Parent = fxFolder
+		local o = C.OreInfo[node:GetAttribute("Ore") or ""]
+		local name = new("TextLabel", {Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "", TextColor3 = Color3.new(1, 1, 1),
+			Font = Enum.Font.GothamBold, TextSize = 12, TextStrokeTransparency = 0.3}, gui)
+		local bg = new("Frame", {Size = UDim2.new(1, 0, 0, 10), Position = UDim2.fromOffset(0, 15), BackgroundColor3 = Color3.fromRGB(20, 22, 30), BackgroundTransparency = 0.2}, gui); corner(bg, 5)
+		local fill = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(110, 230, 140)}, bg); corner(fill, 5)
+		b = {gui = gui, fill = fill, name = name, t = 0}; bars[node] = b
+	end
+	local o = C.OreInfo[node:GetAttribute("Ore") or ""]
+	b.name.Text = o and (o.Name .. " · " .. o.Rarity) or ""
+	b.name.TextColor3 = o and o.RarityColor or Color3.new(1, 1, 1)
+	local frac = math.clamp((node:GetAttribute("HP") or 0) / math.max(node:GetAttribute("MaxHP") or 1, 1), 0, 1)
+	TS:Create(b.fill, TweenInfo.new(0.15), {Size = UDim2.fromScale(frac, 1)}):Play()
+	b.gui.Enabled = true; b.t = os.clock()
+	task.delay(3, function() if bars[node] == b and os.clock() - b.t >= 2.9 then b.gui.Enabled = false end end)
+end
+
+local function camShake(power)
+	local char = plr.Character; local hum = char and char:FindFirstChildOfClass("Humanoid"); if not hum then return end
+	hum.CameraOffset = Vector3.new((math.random() - 0.5) * power, (math.random() - 0.5) * power, 0)
+	TS:Create(hum, TweenInfo.new(0.12), {CameraOffset = Vector3.zero}):Play()
+end
+
+-- swing animation: raise the arm, chop down, come back up (R6 Right Shoulder)
+local baseC0 = setmetatable({}, {__mode = "k"})
+local function swingArm(char)
+	local torso = char and char:FindFirstChild("Torso")
+	local m = torso and torso:FindFirstChild("Right Shoulder"); if not m then return end
+	baseC0[m] = baseC0[m] or m.C0
+	local base = baseC0[m]
+	local up = TS:Create(m, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base * CFrame.Angles(0, 0, 0.95)})
+	local down = TS:Create(m, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {C0 = base * CFrame.Angles(0, 0, -0.75)})
+	local back = TS:Create(m, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base})
+	up:Play(); up.Completed:Wait(); down:Play(); down.Completed:Wait(); back:Play()
+end
+
+local function hitEffects(node, dmg, mine)
+	if not node or not node.Parent then return end
+	local col = crystalColor(node)
+	local top = node.Position + Vector3.new(0, node.Size.Y * 0.35, 0)
+	burst(top, col, 12, 22, 0.35, false)
+	flash(node); shakeNode(node)
+	sfx(C.Sounds.Hit, top, 0.8, 0.95)
+	sfx(C.Sounds.Click, top, 0.35, 0.55)
+	if dmg then popNumber(top + Vector3.new(0, 1.5, 0), "-" .. dmg, Color3.fromRGB(255, 230, 140)) end
+	showBar(node)
+	if mine then camShake(0.25) end
+end
+
+local function breakEffects(node, mine)
+	if not node or not node.Parent then return end
+	local col = crystalColor(node)
+	burst(node.Position + Vector3.new(0, node.Size.Y * 0.3, 0), col, 45, 38, 0.6, true)
+	sfx(C.Sounds.Break, node.Position, 1, 1)
+	sfx(C.Sounds.Hit, node.Position, 1, 0.6)
+	if bars[node] then bars[node].gui.Enabled = false end
+	if mine then camShake(0.7) end
+end
+
+local function levelEffects(who)
+	local char = who and who.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart"); if not root then return end
+	local a = Instance.new("Attachment"); a.Parent = root
+	local e = Instance.new("ParticleEmitter"); e.Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 255, 255)); e.LightEmission = 1
+	e.Size = NumberSequence.new(0.5, 0); e.Lifetime = NumberRange.new(0.8, 1.4); e.Speed = NumberRange.new(6, 14); e.SpreadAngle = Vector2.new(180, 180)
+	e.Acceleration = Vector3.new(0, 8, 0); e.Enabled = false; e.Parent = a; e:Emit(60)
+	Debris:AddItem(a, 2)
+end
+
+local function nearestNode(root)
+	local best, bd
+	for _, n in CS:GetTagged("OreNode") do
+		if not n:GetAttribute("Broken") then
+			local d = (n.Position - root.Position).Magnitude
+			if d < n.Size.Magnitude / 2 + 12 and (not bd or d < bd) then best, bd = n, d end
+		end
+	end
+	return best
+end
+
+local lastSwing, hooked = 0, setmetatable({}, {__mode = "k"})
+local function hookTool(tool)
+	if hooked[tool] then return end
+	hooked[tool] = true
+	tool.Activated:Connect(function() -- one click = one swing
+		local char = plr.Character
+		if tool.Parent ~= char then return end
+		local d = U.Data
+		if os.clock() - lastSwing < C.Cooldown(d and d.Ench.Speed or 0) then return end
+		lastSwing = os.clock()
+		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
+		local node = nearestNode(root)
+		if node then -- turn to face the rock
+			local look = Vector3.new(node.Position.X, root.Position.Y, node.Position.Z)
+			if (look - root.Position).Magnitude > 0.5 then root.CFrame = CFrame.lookAt(root.Position, look) end
+		end
+		sfx(C.Sounds.Swing, root.Position, 0.45, 1.1)
+		task.spawn(swingArm, char)
+		if node then task.delay(0.22, function() R.Swing:FireServer(node) end) end -- counts when the pickaxe lands
+	end)
+end
+local function onChar(char)
+	char.ChildAdded:Connect(function(c) if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end)
+	for _, c in char:GetChildren() do if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end
+end
+plr.CharacterAdded:Connect(onChar); if plr.Character then onChar(plr.Character) end
+
+Fx.OnClientEvent:Connect(function(kind, who, node, dmg)
+	local mine = who == plr
+	if kind == "hit" then
+		if not mine and who and who.Character then task.spawn(swingArm, who.Character) end
+		hitEffects(node, dmg, mine)
+	elseif kind == "break" then
+		breakEffects(node, mine)
+	elseif kind == "impact" then -- meteor landing
+		if node then
+			burst(node.Position, Color3.fromRGB(255, 140, 50), 70, 60, 0.9, true)
+			sfx(C.Sounds.Break, node.Position, 1, 0.5)
+			local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			if root and (root.Position - node.Position).Magnitude < 200 then camShake(1.2) end
+		end
+	elseif kind == "levelup" then
+		levelEffects(who)
+	end
+end)

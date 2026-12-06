@@ -1,53 +1,61 @@
--- Script | Put in: ServerScriptService | Name: GameServer
--- Data saving, mining, stamina, fragments, shop, enchants, island unlocks.
-local Players, RS, CS, DSS, RunService = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("CollectionService"),
-	game:GetService("DataStoreService"), game:GetService("RunService")
-local C = require(RS:WaitForChild("Shared"):WaitForChild("MiningConfig"))
-local store = DSS:GetDataStore("ChillMinerV1")
+-- Script (ServerScriptService.Server.GameServer)
+-- Player data, R6 characters, pickaxes, mining, levels, weather mutations, selling, favorites,
+-- collection relics, boats, spawn points, island events and admin commands.
+local Players, RS, CS, DSS, RunService, TS, Debris = game:GetService("Players"), game:GetService("ReplicatedStorage"), game:GetService("CollectionService"),
+	game:GetService("DataStoreService"), game:GetService("RunService"), game:GetService("TweenService"), game:GetService("Debris")
+local Shared = RS:WaitForChild("Shared")
+local C = require(Shared:WaitForChild("MiningConfig"))
+local Models = require(Shared:WaitForChild("Models"))
+local store = DSS:GetDataStore("ChillMinerV2")
+local rgb = C.rgb
 
-local remotes = Instance.new("Folder"); remotes.Name = "MiningRemotes"; remotes.Parent = RS
-local function mk(class, name) local r = Instance.new(class); r.Name = name; r.Parent = remotes; return r end
-local Swing, Notify, Sync, OpenShop, Shop = mk("RemoteEvent","Swing"), mk("RemoteEvent","Notify"), mk("RemoteEvent","Sync"), mk("RemoteEvent","OpenShop"), mk("RemoteFunction","Shop")
-local AdminR = mk("RemoteFunction","Admin")
-local Fx = mk("RemoteEvent","Fx") -- tells every player to play swing / hit / break effects
-local Debris = game:GetService("Debris")
+-- ===== Remotes =====
+local remotes = RS:FindFirstChild("MiningRemotes") or Instance.new("Folder"); remotes.Name = "MiningRemotes"; remotes.Parent = RS
+local function mk(class, name) local r = remotes:FindFirstChild(name) or Instance.new(class); r.Name = name; r.Parent = remotes; return r end
+local Swing, Notify, Sync, Fx, OpenUI, Banner = mk("RemoteEvent", "Swing"), mk("RemoteEvent", "Notify"), mk("RemoteEvent", "Sync"), mk("RemoteEvent", "Fx"), mk("RemoteEvent", "OpenUI"), mk("RemoteEvent", "Banner")
+local Act, AdminR = mk("RemoteFunction", "Act"), mk("RemoteFunction", "Admin")
 
-local oreInfo = {}
-for _, isl in C.Islands do for _, o in isl.Ores or {} do oreInfo[o.Name] = o end end
-
-local Data, Stamina, LastSwing = {}, {}, {}
-local function newData() return {Coins=0, Ores={}, Frags={}, Pickaxe=1, Ench={Speed=0,Power=0,Frag=0}, Islands={["1"]=true}} end
-local function fmt(n) return tostring(math.floor(n)):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","") end
-local function notify(plr, text, color, sfx) Notify:FireClient(plr, text, color or Color3.new(1,1,1), sfx) end
+-- ===== Data =====
+local Data, Stamina, LastSwing, Boats = {}, {}, {}, {}
+local function newData()
+	return {Coins = C.WelcomeCoins, XP = 0, Level = 1, Items = {}, Favs = {}, Pickaxes = {["1"] = true}, Pickaxe = 1,
+		Ench = {Speed = 0, Power = 0, Frag = 0}, Islands = {["1"] = true, ["6"] = true}, Boats = {["1"] = true}, Boat = 1,
+		Spawn = 1, Found = {}, Relics = {}}
+end
+local function notify(plr, text, color, sfx) Notify:FireClient(plr, text, color or Color3.new(1, 1, 1), sfx) end
+local function sync(plr) if Data[plr] then Sync:FireClient(plr, Data[plr]) end end
 local function isAdmin(plr)
 	if RunService:IsStudio() or table.find(C.Admins, plr.UserId) then return true end
 	if game.CreatorType == Enum.CreatorType.User then return plr.UserId == game.CreatorId end
 	local ok, rank = pcall(function() return plr:GetRankInGroup(game.CreatorId) end)
 	return ok and rank == 255
 end
-local function sync(plr) if Data[plr] then Sync:FireClient(plr, Data[plr]) end end
+local function relicLuck(d) local n = 0; for _ in d.Relics do n += 1 end; return 1 + n * C.RelicLuck end
 
+-- ===== Pickaxe tool + the copy on the back =====
 local function giveTool(plr)
 	local d = Data[plr]; local char = plr.Character
 	if not d or not char then return end
-	for _, c in {plr.Backpack, char} do local old = c:FindFirstChild("Pickaxe"); if old then old:Destroy() end end
+	for _, c in {plr.Backpack, char} do local o = c:FindFirstChild("Pickaxe"); if o then o:Destroy() end end
 	local oldBack = char:FindFirstChild("BackPickaxe"); if oldBack then oldBack:Destroy() end
 	local pick = C.Pickaxes[d.Pickaxe]
 	local tool = Instance.new("Tool"); tool.Name = "Pickaxe"; tool.CanBeDropped = false; tool.ToolTip = pick.Name
-	local m = C.BuildPickaxe(pick)
-	for _, p in m:GetChildren() do p.Parent = tool end
+	local m = Models.Pickaxe(pick)
+	local handle = m.PrimaryPart
+	for _, p in m:GetChildren() do
+		if p:IsA("BasePart") and p ~= handle then local w = Instance.new("WeldConstraint"); w.Part0, w.Part1 = handle, p; w.Parent = p end
+		p.Parent = tool
+	end
 	m:Destroy()
-	-- Hand grips the lower handle; turned 90 degrees so the sharp points (not the flat side) hit the rock
+	-- hand grips the lower handle; turned so the sharp points (not the flat side) hit the rock
 	tool.Grip = CFrame.new(0, -1.3, 0) * CFrame.Angles(0, math.rad(90), 0)
 	tool.Parent = plr.Backpack
 
-	-- A copy strapped diagonally on the back, shown only while the pickaxe is NOT in hand
-	local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+	local torso = char:FindFirstChild("Torso")
 	if torso then
-		local back = C.BuildPickaxe(pick); back.Name = "BackPickaxe"
-		for _, p in back:GetDescendants() do
-			if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true; p:SetAttribute("T0", p.Transparency) end
-		end
+		local back = Models.Pickaxe(pick); back.Name = "BackPickaxe"
+		Models.WeldAll(back)
+		for _, p in back:GetDescendants() do if p:IsA("BasePart") then p.CanQuery, p.CanTouch = false, false; p:SetAttribute("T0", p.Transparency) end end
 		local w = Instance.new("Weld"); w.Part0, w.Part1 = torso, back.PrimaryPart
 		w.C0 = CFrame.new(0, 0, 0.85) * CFrame.Angles(0, 0, math.rad(-35)); w.Parent = back.PrimaryPart
 		back.Parent = char
@@ -63,8 +71,15 @@ local function giveTool(plr)
 	local hum = char:FindFirstChildOfClass("Humanoid"); if hum then hum:EquipTool(tool) end
 end
 
--- ===== Force R6 characters =====
+-- ===== R6 characters, spawning at the player's chosen island =====
 Players.CharacterAutoLoads = false
+local function spawnPos(plr)
+	local d = Data[plr]
+	for _, pad in CS:GetTagged("SpawnPad") do
+		if pad:GetAttribute("Island") == (d and d.Spawn or 1) then return pad.Position end
+	end
+	return Vector3.new(0, 6, 0)
+end
 local function spawnChar(plr)
 	if not plr.Parent then return end
 	local desc
@@ -74,10 +89,7 @@ local function spawnChar(plr)
 	end
 	local char = Players:CreateHumanoidModelFromDescription(desc or Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
 	char.Name = plr.Name
-	local world = workspace:FindFirstChild("MiningWorld")
-	local sp = world and world:FindFirstChild("Spawn")
-	local pos = sp and sp.Position or Vector3.new(0, 5, 0)
-	char:PivotTo(CFrame.new(pos + Vector3.new(math.random(-3, 3), 4, math.random(-3, 3))))
+	char:PivotTo(CFrame.new(spawnPos(plr) + Vector3.new(math.random(-3, 3), 4, math.random(-3, 3))))
 	local oldChar = plr.Character
 	plr.Character = char
 	char.Parent = workspace
@@ -86,29 +98,37 @@ local function spawnChar(plr)
 	if hum then hum.Died:Connect(function() task.wait(Players.RespawnTime); spawnChar(plr) end) end
 end
 
+-- ===== Join / leave / save =====
 local function save(plr)
-	if Data[plr] then pcall(function() store:SetAsync("p"..plr.UserId, Data[plr]) end) end
+	if Data[plr] then pcall(function() store:SetAsync("p" .. plr.UserId, Data[plr]) end) end
 end
 local function onPlayer(plr)
 	local d = newData()
-	local ok, res = pcall(function() return store:GetAsync("p"..plr.UserId) end)
-	if ok and res then
-		for k, v in res do d[k] = v end
-		for k, v in newData().Ench do d.Ench[k] = d.Ench[k] or v end
-	end
+	local ok, res = pcall(function() return store:GetAsync("p" .. plr.UserId) end)
+	local returning = ok and res
+	if returning then for k, v in res do d[k] = v end end
+	for k, v in newData() do if d[k] == nil then d[k] = v end end
+	for k, v in newData().Ench do d.Ench[k] = d.Ench[k] or v end
 	Data[plr] = d; Stamina[plr] = {v = C.MaxStamina, last = 0}
 	plr:SetAttribute("MaxStamina", C.MaxStamina); plr:SetAttribute("IsAdmin", isAdmin(plr))
 	plr.CharacterAdded:Connect(function() task.wait(0.5); giveTool(plr) end)
+	local world = workspace:WaitForChild("MiningWorld")
+	while not world:GetAttribute("Ready") do task.wait(0.2) end
 	sync(plr)
 	spawnChar(plr)
+	if not returning then task.delay(4, function() notify(plr, "🎁 Welcome! Here's $" .. C.WelcomeCoins .. " to start. Go mine some rocks!", rgb(255, 225, 120), "rare") end) end
 end
 Players.PlayerAdded:Connect(onPlayer)
-for _, p in Players:GetPlayers() do task.spawn(onPlayer, p) end -- players who joined before this script started
-Players.PlayerRemoving:Connect(function(plr) save(plr); Data[plr], Stamina[plr], LastSwing[plr] = nil, nil, nil end)
+for _, p in Players:GetPlayers() do task.spawn(onPlayer, p) end
+Players.PlayerRemoving:Connect(function(plr)
+	save(plr)
+	if Boats[plr] then Boats[plr].model:Destroy() end
+	Data[plr], Stamina[plr], LastSwing[plr], Boats[plr] = nil, nil, nil, nil
+end)
 task.spawn(function() while task.wait(60) do for _, p in Players:GetPlayers() do save(p) end end end)
 game:BindToClose(function() for _, p in Players:GetPlayers() do save(p) end end)
 
--- Stamina regen
+-- ===== Stamina regen =====
 local acc = 0
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt; if acc < 0.1 then return end
@@ -120,19 +140,37 @@ RunService.Heartbeat:Connect(function(dt)
 	acc = 0
 end)
 
--- Ore rolling (luck boosts rare ores far more than common ones)
-local function roll(isl, luck)
-	local ws, total = {}, 0
-	for i, o in isl.Ores do local p = o.Weight / isl.Total; ws[i] = o.Weight * luck ^ (1.5 * (1 - p)); total += ws[i] end
-	local r = math.random() * total
-	for i, o in isl.Ores do r -= ws[i]; if r <= 0 then return o end end
-	return isl.Ores[1]
+-- ===== Items, XP, levels, collection =====
+local function addItem(plr, key, n)
+	local d = Data[plr]
+	d.Items[key] = (d.Items[key] or 0) + n
+	local kind, name = C.ParseKey(key)
+	local base = C.ItemKey(kind, name)
+	if not d.Found[base] then
+		d.Found[base] = true
+		notify(plr, "📖 New in your collection: " .. C.ItemName(base), rgb(160, 220, 255))
+	end
 end
-local function add(tbl, k, n) tbl[k] = (tbl[k] or 0) + n end
+local function addXP(plr, xp)
+	local d = Data[plr]
+	d.XP += xp
+	while d.XP >= C.XPNeeded(d.Level) do
+		d.XP -= C.XPNeeded(d.Level); d.Level += 1
+		notify(plr, "⬆️ Level " .. d.Level .. "!", rgb(255, 230, 120), "levelup")
+		Fx:FireAllClients("levelup", plr)
+	end
+end
+local function mutationNow()
+	local w = C.Weather[RS:GetAttribute("Weather") or "Clear"]
+	if w and w.Mutation and math.random() < w.Chance then return w.Mutation end
+	return nil
+end
 
+-- ===== Rock nodes =====
 local function setNode(node, hidden)
 	local function f(o)
-		if o:IsA("BasePart") then o.Transparency = hidden and 1 or (o:GetAttribute("T0") or 0) elseif o:IsA("Light") then o.Enabled = not hidden end
+		if o:IsA("BasePart") then o.Transparency = hidden and 1 or (o:GetAttribute("T0") or 0)
+		elseif o:IsA("Light") or o:IsA("ParticleEmitter") then o.Enabled = not hidden end
 	end
 	f(node); for _, o in node:GetDescendants() do f(o) end
 	node.CanCollide = not hidden
@@ -140,26 +178,52 @@ end
 local function chunks(node)
 	for _ = 1, 7 do
 		local p = Instance.new("Part"); p.Size = Vector3.one * math.random(5, 12) / 10; p.Color = node.Color; p.Material = node.Material
-		p.Position = node.Position + Vector3.new(0, node.Size.Y/2, 0); p.CanTouch = false
-		p.AssemblyLinearVelocity = Vector3.new(math.random(-18,18), math.random(12,28), math.random(-18,18)); p.Parent = workspace; Debris:AddItem(p, 2.5)
+		p.Position = node.Position + Vector3.new(0, node.Size.Y / 2, 0); p.CanTouch, p.CanQuery = false, false
+		p.AssemblyLinearVelocity = Vector3.new(math.random(-18, 18), math.random(12, 28), math.random(-18, 18)); p.Parent = workspace; Debris:AddItem(p, 2.5)
 	end
 end
+local nodeRng = Random.new()
+local function respawnNode(node)
+	if not node.Parent then return end
+	local isl = C.Islands[node:GetAttribute("Island")]
+	local o = C.RollOre(isl, 1)
+	Models.DressNode(node, o.Name, nodeRng)
+	local hp = math.floor(isl.NodeHP * o.HPMult)
+	node:SetAttribute("HP", hp); node:SetAttribute("MaxHP", hp); node:SetAttribute("Broken", false)
+	setNode(node, false)
+end
+
+local bloomIsland = nil -- island index while a Crystal Bloom event is on
 
 local function breakNode(plr, node, d, isl)
 	local pick = C.Pickaxes[d.Pickaxe]
+	local o = C.OreInfo[node:GetAttribute("Ore")]
 	local n = math.floor(pick.Yield) + (math.random() < pick.Yield % 1 and 1 or 0)
-	for _ = 1, n do
-		local o = roll(isl, pick.Luck)
-		add(d.Ores, o.Name, 1)
-		local odds = math.floor(isl.Total / o.Weight)
-		if odds >= 20 then notify(plr, ("✨ %s  (1 in %s)"):format(o.Name, fmt(odds)), Color3.fromHSV(math.clamp(odds/2000,0,1)*0.8, 0.5, 1), "rare")
-		else notify(plr, "+1 "..o.Name, Color3.fromRGB(220,220,220)) end
+	local mut = mutationNow()
+	addItem(plr, C.ItemKey("ore", o.Name, mut), n)
+	addXP(plr, C.XPForOre(o.Value) * n)
+	local label = (n > 1 and (n .. "x ") or "+1 ") .. C.ItemName(C.ItemKey("ore", o.Name, mut))
+	local rIdx = C.RarityIndex[o.Rarity]
+	notify(plr, label .. "  · " .. o.Rarity, o.RarityColor, rIdx >= 3 and "rare" or nil)
+	-- lucky find: a bonus ore rolled with your pickaxe's luck
+	local luck = pick.Luck * relicLuck(d) * (bloomIsland == node:GetAttribute("Island") and 2 or 1)
+	if math.random() < C.LuckyFindChance * luck then
+		local bonus = C.RollOre(isl, luck)
+		addItem(plr, C.ItemKey("ore", bonus.Name, mut), 1)
+		addXP(plr, C.XPForOre(bonus.Value))
+		notify(plr, "🍀 Lucky find! " .. bonus.Name .. "  · " .. bonus.Rarity, bonus.RarityColor, "rare")
+		o = (C.RarityIndex[bonus.Rarity] > rIdx) and bonus or o
+	end
+	if C.RarityIndex[o.Rarity] >= 5 then
+		for _, p in Players:GetPlayers() do notify(p, "✨ " .. plr.Name .. " found a " .. o.Rarity .. " " .. o.Name .. "!", o.RarityColor, p == plr and nil or "rare") end
 	end
 	Fx:FireAllClients("break", plr, node)
 	node:SetAttribute("Broken", true); setNode(node, true); chunks(node)
-	task.delay(C.NodeRespawn, function()
-		node:SetAttribute("HP", node:GetAttribute("MaxHP")); node:SetAttribute("Broken", false); setNode(node, false)
-	end)
+	if node:GetAttribute("Meteor") then
+		task.delay(1, function() node:Destroy() end)
+	else
+		task.delay(C.NodeRespawn, function() respawnNode(node) end)
+	end
 	sync(plr)
 end
 
@@ -167,76 +231,264 @@ Swing.OnServerEvent:Connect(function(plr, node)
 	local d = Data[plr]
 	if not d or typeof(node) ~= "Instance" or not CS:HasTag(node, "OreNode") or node:GetAttribute("Broken") then return end
 	local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart"); if not root then return end
-	if (root.Position - node.Position).Magnitude > node.Size.Magnitude/2 + 16 then return end
+	if (root.Position - node.Position).Magnitude > node.Size.Magnitude / 2 + 16 then return end
 	local now = os.clock()
 	if now - (LastSwing[plr] or 0) < C.Cooldown(d.Ench.Speed) * 0.85 then return end
 	local idx = node:GetAttribute("Island"); local isl = C.Islands[idx]
-	if not d.Islands[tostring(idx)] then notify(plr, "🔒 Unlock "..isl.Name.." at its sign first!", Color3.fromRGB(255,120,120)); return end
+	if not d.Islands[tostring(idx)] then notify(plr, "🔒 Unlock " .. isl.Name .. " at its sign first!", rgb(255, 120, 120)); return end
 	local st = Stamina[plr]
-	if st.v < C.SwingCost then notify(plr, "Out of stamina — take a breather 🌊", Color3.fromRGB(255,200,120)); return end
+	if st.v < C.SwingCost then notify(plr, "Out of stamina — take a breather 🌊", rgb(255, 200, 120)); return end
 	LastSwing[plr] = now; st.v -= C.SwingCost; st.last = now
 
+	local o = C.OreInfo[node:GetAttribute("Ore")]
 	if d.Ench.Frag > 0 and math.random() < C.FragmentChance then
-		local o = roll(isl, C.Pickaxes[d.Pickaxe].Luck)
-		add(d.Frags, o.Name, 1); notify(plr, "🔹 "..o.Name.." Fragment", Color3.fromRGB(150,220,255)); sync(plr)
+		local mut = mutationNow()
+		addItem(plr, C.ItemKey("frag", o.Name, mut), 1)
+		notify(plr, "🔹 " .. C.ItemName(C.ItemKey("frag", o.Name, mut)), rgb(150, 220, 255)); sync(plr)
 	end
-	local dmg = C.Damage(C.Pickaxes[d.Pickaxe], d.Ench.Power)
+	local dmg = C.Damage(C.Pickaxes[d.Pickaxe], d.Ench.Power) * (bloomIsland == idx and 2 or 1)
 	local hp = node:GetAttribute("HP") - dmg
 	Fx:FireAllClients("hit", plr, node, math.floor(dmg))
 	if hp <= 0 then breakNode(plr, node, d, isl) else node:SetAttribute("HP", hp) end
 end)
 
--- Shop
-local function nearShop(plr)
-	local root, shop = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart"), CS:GetTagged("ShopStand")[1]
-	return root and shop and (root.Position - shop.Position).Magnitude < 40
+-- ===== Boats =====
+local function spawnBoat(plr, cf)
+	local d = Data[plr]; if not d then return end
+	if Boats[plr] then Boats[plr].model:Destroy(); Boats[plr] = nil end
+	local b = C.Boats[d.Boat] or C.Boats[1]
+	local m = Models.Boat(b.Style, cf); m.Name = plr.Name .. "'s " .. b.Name
+	local hull, seat, motor = m.PrimaryPart, m:FindFirstChild("Seat"), m:FindFirstChild("Motor")
+	local bv = Instance.new("BodyVelocity"); bv.MaxForce = Vector3.new(1e6, 0, 1e6); bv.Velocity = Vector3.zero; bv.Parent = hull
+	local bp = Instance.new("BodyPosition"); bp.MaxForce = Vector3.new(0, 1e6, 0); bp.Position = Vector3.new(0, b.Style == "hover" and 2.5 or 0.2, 0); bp.D = 800; bp.Parent = hull
+	local bg = Instance.new("BodyGyro"); bg.MaxTorque = Vector3.new(1e6, 1e6, 1e6); bg.P, bg.D = 4000, 600; bg.CFrame = cf.Rotation; bg.Parent = hull
+	local _, yaw = cf:ToOrientation()
+	m.Parent = workspace
+	pcall(function() hull:SetNetworkOwner(nil) end)
+	Boats[plr] = {model = m, seat = seat, bv = bv, bg = bg, wake = motor and motor:FindFirstChild("Wake"), heading = yaw, speed = b.Speed}
+	notify(plr, "⛵ Your " .. b.Name .. " is at the dock. Sit on the seat, then drive with W A S D.", rgb(150, 220, 255))
 end
-Shop.OnServerInvoke = function(plr, action, arg)
+RunService.Heartbeat:Connect(function(dt)
+	for plr, b in Boats do
+		if not b.model.Parent then Boats[plr] = nil; continue end
+		local th, st = b.seat.ThrottleFloat, b.seat.SteerFloat
+		b.heading -= st * dt * 1.1 * math.clamp(math.abs(th) + 0.3, 0, 1)
+		b.bg.CFrame = CFrame.Angles(0, b.heading, 0)
+		b.bv.Velocity = b.bg.CFrame.LookVector * th * b.speed
+		if b.wake then b.wake.Enabled = th ~= 0 end
+	end
+end)
+
+-- ===== Shops / actions =====
+local function near(plr, tag, dist)
+	local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart"); if not root then return false end
+	for _, h in CS:GetTagged(tag) do if (h.Position - root.Position).Magnitude < (dist or 22) then return true end end
+	return false
+end
+local function sellKeys(d, keys)
+	local total = 0
+	for _, key in keys do
+		local n = d.Items[key] or 0
+		total += C.ItemValue(key) * n
+		d.Items[key] = nil
+	end
+	total = math.floor(total)
+	d.Coins += total
+	return total
+end
+
+Act.OnServerInvoke = function(plr, action, arg)
 	local d = Data[plr]
 	if not d then return false, "Loading..." end
-	if not nearShop(plr) then return false, "Get closer to the shop" end
+	if action == "GetData" then return true, d end
 	local msg
-	if action == "SellOres" or action == "SellFrags" then
-		local tbl, mult = action == "SellOres" and d.Ores or d.Frags, action == "SellOres" and 1 or C.FragmentFraction
-		local total = 0
-		for name, n in tbl do total += (oreInfo[name] and oreInfo[name].Value or 0) * n * mult end
-		total = math.floor(total)
-		if total <= 0 then return false, "Nothing to sell" end
-		table.clear(tbl); d.Coins += total; msg = "Sold for $"..fmt(total)
+	if action == "Favorite" then
+		if type(arg) ~= "string" then return false, "?" end
+		d.Favs[arg] = (not d.Favs[arg]) or nil
+		msg = d.Favs[arg] and ("⭐ Favorited " .. C.ItemName(arg)) or ("Unfavorited " .. C.ItemName(arg))
+	elseif action == "SellAll" or action == "SellItem" then
+		if not near(plr, "ShopNPC") then return false, "Talk to a merchant to sell" end
+		local keys = {}
+		if action == "SellItem" then
+			if type(arg) == "string" and d.Items[arg] then keys = {arg} end
+		else
+			for key in d.Items do
+				local kind = C.ParseKey(key)
+				if not d.Favs[key] and (arg == "all" or arg == kind) then table.insert(keys, key) end
+			end
+		end
+		if #keys == 0 then return false, "Nothing to sell (favorites are kept)" end
+		msg = "💰 Sold for $" .. C.Fmt(sellKeys(d, keys))
 	elseif action == "BuyPickaxe" then
-		local nxt = C.Pickaxes[d.Pickaxe + 1]
-		if not nxt then return false, "Max pickaxe!" end
-		if d.Coins < nxt.Price then return false, "Not enough coins" end
-		d.Coins -= nxt.Price; d.Pickaxe += 1; giveTool(plr); msg = "Bought "..nxt.Name
-	elseif action == "Enchant" and C.Enchants[arg] then
-		local lvl, e = d.Ench[arg], C.Enchants[arg]
+		local i = tonumber(arg); local p = i and C.Pickaxes[i]
+		if not p then return false, "?" end
+		if not near(plr, "ShopNPC") then return false, "Talk to a merchant" end
+		if d.Pickaxes[tostring(i)] then return false, "You already own it" end
+		if d.Level < p.Level then return false, "Needs level " .. p.Level end
+		if d.Coins < p.Price then return false, "Not enough coins" end
+		d.Coins -= p.Price; d.Pickaxes[tostring(i)] = true; d.Pickaxe = i; giveTool(plr)
+		msg = "⛏ Bought " .. p.Name
+	elseif action == "EquipPickaxe" then
+		local i = tonumber(arg)
+		if not i or not d.Pickaxes[tostring(i)] then return false, "You don't own that" end
+		d.Pickaxe = i; giveTool(plr); msg = "Equipped " .. C.Pickaxes[i].Name
+	elseif action == "Enchant" then
+		local e = C.Enchants[arg]; if not e then return false, "?" end
+		if not near(plr, "ShopNPC") then return false, "Talk to a merchant or the Wizard" end
+		local lvl = d.Ench[arg]
 		if lvl >= e.Max then return false, "Already maxed" end
 		local cost = C.EnchantCost(arg, lvl)
 		if d.Coins < cost then return false, "Not enough coins" end
-		d.Coins -= cost; d.Ench[arg] = lvl + 1; msg = e.Display.." → Lv "..(lvl+1)
-	else return false, "?" end
-	sync(plr); return true, msg
+		d.Coins -= cost; d.Ench[arg] = lvl + 1; msg = "✨ " .. e.Display .. " → Lv " .. (lvl + 1)
+	elseif action == "BuyBoat" then
+		local i = tonumber(arg); local b = i and C.Boats[i]
+		if not b then return false, "?" end
+		if not near(plr, "BoatSeller") then return false, "Talk to a boat seller" end
+		if d.Boats[tostring(i)] then return false, "You already own it" end
+		if d.Coins < b.Price then return false, "Not enough coins" end
+		d.Coins -= b.Price; d.Boats[tostring(i)] = true; d.Boat = i; msg = "⛵ Bought the " .. b.Name .. "! Spawn it at any dock."
+	elseif action == "EquipBoat" then
+		local i = tonumber(arg)
+		if not i or not d.Boats[tostring(i)] then return false, "You don't own that" end
+		d.Boat = i; msg = "Selected the " .. C.Boats[i].Name
+	elseif action == "ClaimRelic" then
+		local i = tonumber(arg); local isl = i and C.Islands[i]
+		if not isl or #isl.Ores == 0 then return false, "?" end
+		if d.Relics[tostring(i)] then return false, "Already claimed" end
+		for _, o in isl.Ores do
+			if not d.Found[C.ItemKey("ore", o.Name)] or not d.Found[C.ItemKey("frag", o.Name)] then return false, "Collect every ore and fragment first" end
+		end
+		d.Relics[tostring(i)] = true; d.Coins += C.RelicCoins(i)
+		msg = "🏆 You got the " .. isl.Relic .. "! +$" .. C.Fmt(C.RelicCoins(i)) .. " and +10% luck forever"
+		Fx:FireAllClients("levelup", plr)
+	else
+		return false, "?"
+	end
+	sync(plr)
+	return true, msg
 end
 
--- Hook up world objects (works whether the world loads before or after this script)
-local function bind(tag, fn) for _, i in CS:GetTagged(tag) do fn(i) end; CS:GetInstanceAddedSignal(tag):Connect(fn) end
-bind("ShopStand", function(part)
-	local pp = part:WaitForChild("ShopPrompt"); pp.Triggered:Connect(function(plr) OpenShop:FireClient(plr) end)
+-- ===== World prompts =====
+local function bind(tag, fn) for _, i in CS:GetTagged(tag) do task.spawn(fn, i) end; CS:GetInstanceAddedSignal(tag):Connect(fn) end
+bind("ShopNPC", function(head)
+	head:WaitForChild("NPCPrompt").Triggered:Connect(function(plr) OpenUI:FireClient(plr, "Shop", head:GetAttribute("Island")) end)
+end)
+bind("BoatSeller", function(head)
+	head:WaitForChild("NPCPrompt").Triggered:Connect(function(plr) OpenUI:FireClient(plr, "Boats") end)
+end)
+bind("SpawnMerchant", function(head)
+	head:WaitForChild("NPCPrompt").Triggered:Connect(function(plr)
+		local d, i = Data[plr], head:GetAttribute("Island"); if not d then return end
+		if not d.Islands[tostring(i)] then return notify(plr, "🔒 Unlock " .. C.Islands[i].Name .. " first!", rgb(255, 120, 120)) end
+		d.Spawn = i; sync(plr)
+		notify(plr, "🏠 You will now spawn on " .. C.Islands[i].Name, rgb(150, 255, 170), "rare")
+	end)
+end)
+bind("Dock", function(dock)
+	dock:WaitForChild("DockPrompt").Triggered:Connect(function(plr) spawnBoat(plr, dock:GetAttribute("BoatCF")) end)
 end)
 bind("UnlockSign", function(sign)
-	local pp = sign:WaitForChild("ProximityPrompt")
-	pp.Triggered:Connect(function(plr)
+	sign:WaitForChild("UnlockPrompt").Triggered:Connect(function(plr)
 		local d, idx = Data[plr], sign:GetAttribute("Island"); local isl = C.Islands[idx]
 		if not d or d.Islands[tostring(idx)] then return notify(plr, "Already unlocked!") end
-		if d.Coins < isl.Unlock then return notify(plr, "Need $"..fmt(isl.Unlock).." to unlock "..isl.Name, Color3.fromRGB(255,120,120)) end
+		if d.Coins < isl.Unlock then return notify(plr, "Need $" .. C.Fmt(isl.Unlock) .. " to unlock " .. isl.Name, rgb(255, 120, 120)) end
 		d.Coins -= isl.Unlock; d.Islands[tostring(idx)] = true; sync(plr)
-		notify(plr, "🏝 Unlocked "..isl.Name.."!", Color3.fromRGB(120,255,160), "rare")
+		notify(plr, "🏝 Unlocked " .. isl.Name .. "!", rgb(120, 255, 160), "rare")
 	end)
 end)
 
--- ===== ADMIN =====
+-- ===== Island events =====
+local function islandSpot(isl, minF, maxF)
+	local a, r = math.random() * math.pi * 2, isl.Radius * (minF + math.random() * (maxF - minF))
+	return isl.Pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+end
+local function announce(text, color, seconds) Banner:FireAllClients(text, color, seconds) end
+local eventStuff = {}
+
+local runners = {}
+runners.Meteor = function(i, isl)
+	local folder = workspace.MiningWorld[isl.Name]:FindFirstChild("Nodes")
+	for k = 1, 4 do
+		task.delay(k * 1.5, function()
+			local ground = islandSpot(isl, 0.25, 0.75)
+			local s = 7
+			local node = Instance.new("Part"); node.Name = "Meteor"; node.Anchored = true; node.Size = Vector3.new(s, s * 0.75, s)
+			node.Material = Enum.Material.Basalt; node.Color = rgb(60, 45, 40)
+			local landCF = CFrame.new(ground + Vector3.new(0, 4 + s * 0.3, 0)) * CFrame.Angles(0, math.random() * 6, 0)
+			node.CFrame = landCF + Vector3.new(60, 260, 40); node.Parent = folder
+			local fire = Instance.new("Fire"); fire.Size = 12; fire.Heat = 20; fire.Parent = node
+			local t = TS:Create(node, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {CFrame = landCF}); t:Play(); t.Completed:Wait()
+			fire:Destroy()
+			Fx:FireAllClients("impact", nil, node)
+			-- only Rare or better ores in meteors
+			local pool = {}
+			for _, o in isl.Ores do if C.RarityIndex[o.Rarity] >= 3 then table.insert(pool, o) end end
+			local o = C.RollOre({Ores = pool}, 3)
+			Models.DressNode(node, o.Name, nodeRng)
+			local hp = math.floor(isl.NodeHP * o.HPMult * 2)
+			node:SetAttribute("Island", i); node:SetAttribute("HP", hp); node:SetAttribute("MaxHP", hp); node:SetAttribute("Meteor", true)
+			CS:AddTag(node, "OreNode")
+			table.insert(eventStuff, node)
+		end)
+	end
+end
+runners.Bloom = function(i, isl)
+	bloomIsland = i
+	for _, node in CS:GetTagged("OreNode") do
+		if node:GetAttribute("Island") == i and node:GetAttribute("Broken") then respawnNode(node) end
+	end
+end
+runners.Treasure = function(i, isl)
+	local spot = islandSpot(isl, 0.3, 0.8) + Vector3.new(0, 5, 0)
+	local chest = Instance.new("Model"); chest.Name = "TreasureChest"
+	local base = Instance.new("Part"); base.Anchored = true; base.Size = Vector3.new(4, 2.4, 2.6); base.CFrame = CFrame.new(spot); base.Color = rgb(130, 85, 45); base.Material = Enum.Material.WoodPlanks; base.Parent = chest
+	local lid = Instance.new("Part"); lid.Anchored = true; lid.Size = Vector3.new(4.1, 0.9, 2.7); lid.CFrame = CFrame.new(spot + Vector3.new(0, 1.65, 0)); lid.Color = rgb(150, 100, 55); lid.Material = Enum.Material.WoodPlanks; lid.Parent = chest
+	local band = Instance.new("Part"); band.Anchored = true; band.Size = Vector3.new(0.5, 3.4, 2.8); band.CFrame = CFrame.new(spot + Vector3.new(0, 0.5, 0)); band.Color = rgb(255, 205, 70); band.Material = Enum.Material.Metal; band.CanCollide = false; band.Parent = chest
+	local l = Instance.new("PointLight"); l.Color, l.Range, l.Brightness = rgb(255, 210, 90), 18, 2; l.Parent = lid
+	local beam = Instance.new("Part"); beam.Anchored, beam.CanCollide = true, false; beam.Size = Vector3.new(1.5, 200, 1.5); beam.CFrame = CFrame.new(spot + Vector3.new(0, 100, 0))
+	beam.Color = rgb(255, 220, 120); beam.Material = Enum.Material.Neon; beam.Transparency = 0.6; beam.Parent = chest
+	chest.Parent = workspace
+	table.insert(eventStuff, chest)
+	local opened = {}
+	local pp = Instance.new("ProximityPrompt"); pp.ActionText = "Open Treasure"; pp.HoldDuration = 1; pp.RequiresLineOfSight = false; pp.Parent = base
+	pp.Triggered:Connect(function(plr)
+		local d = Data[plr]; if not d or opened[plr] then return end
+		opened[plr] = true
+		local coins = math.floor(math.max(500, isl.Unlock * 0.4) * (0.8 + math.random() * 0.6))
+		d.Coins += coins
+		local got = {}
+		for _ = 1, 3 do local o = C.RollOre(isl, 2); addItem(plr, C.ItemKey("frag", o.Name), 2); table.insert(got, o.Name) end
+		notify(plr, "🧰 Treasure! +$" .. C.Fmt(coins) .. " and fragments: " .. table.concat(got, ", "), rgb(255, 220, 120), "rare")
+		Fx:FireAllClients("levelup", plr)
+		sync(plr)
+	end)
+end
+
+task.spawn(function()
+	task.wait(90)
+	while true do
+		local choices = {}
+		for i, isl in C.Islands do if #isl.Ores > 0 then table.insert(choices, i) end end
+		local i = choices[math.random(#choices)]; local isl = C.Islands[i]
+		local ev = C.Events[math.random(#C.Events)]
+		RS:SetAttribute("Event", ev.Icon .. " " .. ev.Name .. " on " .. isl.Name)
+		RS:SetAttribute("EventEnds", os.time() + C.EventLength)
+		announce(ev.Icon .. " " .. ev.Name .. " on " .. isl.Name .. "!  " .. ev.Desc, rgb(255, 225, 140), 8)
+		local ok, err = pcall(runners[ev.Id], i, isl)
+		if not ok then warn("Event failed:", err) end
+		task.wait(C.EventLength)
+		bloomIsland = nil
+		for _, thing in eventStuff do if thing.Parent then thing:Destroy() end end
+		table.clear(eventStuff)
+		RS:SetAttribute("Event", nil); RS:SetAttribute("EventEnds", nil)
+		announce("The " .. ev.Name .. " on " .. isl.Name .. " is over.", rgb(200, 200, 210), 4)
+		task.wait(math.random(C.EventEvery[1], C.EventEvery[2]))
+	end
+end)
+
+-- ===== Admin =====
 local TCS = game:GetService("TextChatService")
-local function findOre(name) name = tostring(name):lower(); for n in oreInfo do if n:lower() == name then return n end end end
+local function findOre(name) name = tostring(name):lower(); for n in C.OreInfo do if n:lower() == name then return n end end end
 local function num(v) return tonumber((tostring(v):gsub(",", ""))) end
 local function admin(plr, cmd, a, b)
 	if not isAdmin(plr) then return false, "No permission" end
@@ -244,34 +496,36 @@ local function admin(plr, cmd, a, b)
 	local msg
 	if cmd == "money" then
 		local n = num(a); if not n then return false, "Usage: /money <amount>" end
-		d.Coins = math.clamp(d.Coins + math.floor(n), 0, 1e15); msg = "Coins "..(n >= 0 and "+" or "")..fmt(n)
+		d.Coins = math.clamp(d.Coins + math.floor(n), 0, 1e15); msg = "Coins " .. (n >= 0 and "+" or "") .. C.Fmt(n)
 	elseif cmd == "ore" or cmd == "frag" then
-		local tbl, n = cmd == "ore" and d.Ores or d.Frags, math.floor(num(b) or 1)
-		if tostring(a):lower() == "all" then for name in oreInfo do add(tbl, name, n) end; msg = ("+%d of every %s"):format(n, cmd)
+		local n = math.floor(num(b) or 1)
+		if tostring(a):lower() == "all" then for name in C.OreInfo do addItem(plr, C.ItemKey(cmd, name), n) end; msg = ("+%d of every %s"):format(n, cmd)
 		else
-			local name = findOre(a); if not name then return false, "Unknown ore. Usage: /"..cmd.." <name|all> <amount>" end
-			add(tbl, name, n); msg = ("+%d %s"):format(n, name)
+			local name = findOre(a); if not name then return false, "Unknown ore. Usage: /" .. cmd .. " <name|all> <amount>" end
+			addItem(plr, C.ItemKey(cmd, name), n); msg = ("+%d %s"):format(n, name)
 		end
+	elseif cmd == "level" then
+		local n = num(a); if not n then return false, "Usage: /level <number>" end
+		d.Level = math.max(1, math.floor(n)); d.XP = 0; msg = "Level " .. d.Level
 	elseif cmd == "pickaxe" then
 		local i = a == "max" and #C.Pickaxes or num(a)
-		if not i or not C.Pickaxes[i] then return false, "Usage: /pickaxe <1-"..#C.Pickaxes.."|max>" end
-		d.Pickaxe = i; giveTool(plr); msg = "Pickaxe: "..C.Pickaxes[i].Name
+		if not i or not C.Pickaxes[i] then return false, "Usage: /pickaxe <1-" .. #C.Pickaxes .. "|max>" end
+		d.Pickaxes[tostring(i)] = true; d.Pickaxe = i; giveTool(plr); msg = "Pickaxe: " .. C.Pickaxes[i].Name
 	elseif cmd == "enchant" then
-		if a == "all" or a == "max" then for k, e in C.Enchants do d.Ench[k] = e.Max end; msg = "All enchants maxed"
-		else
-			local key; for k in C.Enchants do if k:lower() == tostring(a):lower() then key = k end end
-			if not key then return false, "Usage: /enchant <speed|power|frag|all> <level>" end
-			d.Ench[key] = math.clamp(b == "max" and C.Enchants[key].Max or (num(b) or 1), 0, C.Enchants[key].Max); msg = key.." → Lv "..d.Ench[key]
-		end
+		for k, e in C.Enchants do d.Ench[k] = e.Max end; msg = "All enchants maxed"
 	elseif cmd == "unlock" then
-		if a == "all" or a == nil then for i in C.Islands do d.Islands[tostring(i)] = true end; msg = "All islands unlocked"
-		else local i = num(a); if not C.Islands[i] then return false, "Island 1-"..#C.Islands end; d.Islands[tostring(i)] = true; msg = "Unlocked "..C.Islands[i].Name end
+		for i in C.Islands do d.Islands[tostring(i)] = true end; msg = "All islands unlocked"
 	elseif cmd == "tp" then
 		local i = num(a); local isl = C.Islands[i or 0]
-		if not isl then return false, "Usage: /tp <1-"..#C.Islands..">" end
-		if plr.Character then plr.Character:PivotTo(CFrame.new(isl.Pos + Vector3.new(0, 9, 0))) end; msg = "Teleported to "..isl.Name
+		if not isl then return false, "Usage: /tp <1-" .. #C.Islands .. ">" end
+		if plr.Character then plr.Character:PivotTo(CFrame.new(isl.Pos + Vector3.new(0, 9, 0))) end; msg = "Teleported to " .. isl.Name
+	elseif cmd == "weather" then
+		local id = a == "acid" and "AcidRain" or a == "rain" and "Rain" or "Clear"
+		RS:SetAttribute("Weather", id); msg = "Weather: " .. id .. " (until the next change)"
 	elseif cmd == "maxout" then
-		d.Coins = math.clamp(d.Coins + 1e9, 0, 1e15); d.Pickaxe = #C.Pickaxes
+		d.Coins = math.clamp(d.Coins + 1e9, 0, 1e15); d.Level = math.max(d.Level, 70)
+		for i in C.Pickaxes do d.Pickaxes[tostring(i)] = true end; d.Pickaxe = #C.Pickaxes
+		for i in C.Boats do d.Boats[tostring(i)] = true end
 		for k, e in C.Enchants do d.Ench[k] = e.Max end
 		for i in C.Islands do d.Islands[tostring(i)] = true end
 		giveTool(plr); msg = "Maxed out everything!"
@@ -281,20 +535,19 @@ local function admin(plr, cmd, a, b)
 	sync(plr); return true, msg
 end
 AdminR.OnServerInvoke = admin
-
--- Chat commands: /money /ore /frag /pickaxe /enchant /unlock /tp /maxout /reset
+local cmds = {"money", "ore", "frag", "level", "pickaxe", "enchant", "unlock", "tp", "weather", "maxout", "reset"}
 local function runText(plr, text)
 	local args = text:split(" "); local cmd = table.remove(args, 1):sub(2):lower()
 	local a, b = args[1], args[2]
 	if (cmd == "ore" or cmd == "frag") and #args > 1 and num(args[#args]) then b = table.remove(args); a = table.concat(args, " ") end
 	local ok, msg = admin(plr, cmd, a, b)
-	if msg then notify(plr, msg, ok and Color3.fromRGB(150,255,170) or Color3.fromRGB(255,130,130)) end
+	if msg then notify(plr, msg, ok and rgb(150, 255, 170) or rgb(255, 130, 130)) end
 end
 if TCS.ChatVersion == Enum.ChatVersion.TextChatService then
-	for _, name in {"money","ore","frag","pickaxe","enchant","unlock","tp","maxout","reset"} do
-		local c = Instance.new("TextChatCommand"); c.Name = "Admin_"..name; c.PrimaryAlias = "/"..name; c.Parent = TCS
+	for _, name in cmds do
+		local c = Instance.new("TextChatCommand"); c.Name = "Admin_" .. name; c.PrimaryAlias = "/" .. name; c.Parent = TCS
 		c.Triggered:Connect(function(src, text) local plr = Players:GetPlayerByUserId(src.UserId); if plr then runText(plr, text) end end)
 	end
 else
-	Players.PlayerAdded:Connect(function(plr) plr.Chatted:Connect(function(m) if m:sub(1,1) == "/" then runText(plr, m) end end) end)
+	Players.PlayerAdded:Connect(function(plr) plr.Chatted:Connect(function(m) if m:sub(1, 1) == "/" then runText(plr, m) end end) end)
 end
