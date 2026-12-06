@@ -4,42 +4,42 @@ $Base  = Join-Path $env:USERPROFILE 'NihalGame'
 $Game  = Join-Path $Base 'game'
 $git   = Join-Path $Base 'tools\git\cmd\git.exe'
 $rojo  = Join-Path $Base 'tools\rojo\rojo.exe'
+$Log   = Join-Path $Base 'rojo-log.txt'
+$Err   = Join-Path $Base 'rojo-errors.txt'
 $env:GIT_TERMINAL_PROMPT = '0'
 $Host.UI.RawUI.WindowTitle = 'Claude Sync - leave open'
 Set-Location $Game
 
 function G { & $git -c credential.helper= @args 2>&1 }
+
+# Old Rojo copies keep running after this window is closed and block the new one. Stop them.
+Get-Process -Name rojo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
+
 function Start-Rojo {
     Start-Process -FilePath $rojo -ArgumentList 'serve', 'default.project.json' `
-        -WorkingDirectory $Game -WindowStyle Minimized -PassThru
+        -WorkingDirectory $Game -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $Log -RedirectStandardError $Err
 }
 
 G fetch --quiet origin main | Out-Null
 G reset --quiet --hard origin/main | Out-Null
-
-# "Call Nish" button on the desktop
-$callLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Call Nish.lnk'
-if (-not (Test-Path $callLnk)) {
-    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($callLnk)
-    $s.TargetPath = 'powershell.exe'
-    $s.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Game\call-nish.ps1`""
-    $s.WorkingDirectory = $Game
-    $s.Save()
-}
-
 $rojoProc = Start-Rojo
 
 Write-Host ''
 Write-Host '  CLAUDE SYNC IS ON' -ForegroundColor Green
 Write-Host '  In Roblox Studio: Plugins tab -> Rojo -> Connect' -ForegroundColor Yellow
 Write-Host '  New code from Claude shows up here within a few seconds.' -ForegroundColor Gray
-Write-Host '  Need something built? Double-click "Call Nish" on the desktop.' -ForegroundColor Magenta
 Write-Host ''
 
 try {
     while ($true) {
         if ($rojoProc.HasExited) {
-            Write-Host 'Rojo stopped, restarting it... (then press Connect in Studio again)' -ForegroundColor Yellow
+            Write-Host 'Rojo stopped. Its last message:' -ForegroundColor Red
+            foreach ($f in $Err, $Log) { if (Test-Path $f) { Get-Content $f -Tail 6 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red } } }
+            Write-Host 'Take a photo of this window and send it to Claude. Trying again in 10 seconds...' -ForegroundColor Yellow
+            Start-Sleep -Seconds 10
+            Get-Process -Name rojo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             $rojoProc = Start-Rojo
         }
         G fetch --quiet origin main | Out-Null
