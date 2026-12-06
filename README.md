@@ -17,6 +17,9 @@ irm https://raw.githubusercontent.com/BlackCaesar47/roblox-game/refs/heads/main/
 ## Every time after
 Double-click "Claude Sync" on the desktop, then Plugins -> Rojo -> Connect in Studio.
 
+## Need Claude?
+Double-click "Call Nish" on the desktop, type what you want, press OK. Nish's phone buzzes with it.
+
 ## What lives where
 - `src/server` -> ServerScriptService.Server
 - `src/client` -> StarterPlayer.StarterPlayerScripts.Client

@@ -16,12 +16,24 @@ function Start-Rojo {
 
 G fetch --quiet origin main | Out-Null
 G reset --quiet --hard origin/main | Out-Null
+
+# "Call Nish" button on the desktop
+$callLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Call Nish.lnk'
+if (-not (Test-Path $callLnk)) {
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($callLnk)
+    $s.TargetPath = 'powershell.exe'
+    $s.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Game\call-nish.ps1`""
+    $s.WorkingDirectory = $Game
+    $s.Save()
+}
+
 $rojoProc = Start-Rojo
 
 Write-Host ''
 Write-Host '  CLAUDE SYNC IS ON' -ForegroundColor Green
 Write-Host '  In Roblox Studio: Plugins tab -> Rojo -> Connect' -ForegroundColor Yellow
 Write-Host '  New code from Claude shows up here within a few seconds.' -ForegroundColor Gray
+Write-Host '  Need something built? Double-click "Call Nish" on the desktop.' -ForegroundColor Magenta
 Write-Host ''
 
 try {
