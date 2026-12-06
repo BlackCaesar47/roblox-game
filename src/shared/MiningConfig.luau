@@ -13,7 +13,7 @@ C.FragmentChance = 0.25     -- 1 in 4 swings gives a fragment (needs the Fragmen
 C.LuckyFindChance = 0.02    -- per rock broken, x pickaxe luck: a bonus ore from a luck-boosted roll
 
 -- ADMINS: put Roblox UserIds here, e.g. {123456789}. The game owner is always admin. In Studio everyone is.
-C.Admins = {}
+C.Admins = {1598121412} -- 1598121412 = mathew_5120 (approved by Nish)
 
 -- ===== Rarity (replaces the old "1 in X" odds) =====
 C.Rarities = {
