@@ -120,3 +120,39 @@ task.spawn(function()
 	local s, i = new("Sound", {Volume = 0.3}, SoundService), math.random(#list)
 	while true do s.SoundId = list[i]; s:Play(); s.Ended:Wait(); i = i % #list + 1 end
 end)
+
+-- ===== Island arrival title (each island has its own font and size) =====
+local arrive = new("TextLabel", {Size = UDim2.fromOffset(700, 90), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.16), BackgroundTransparency = 1,
+	Text = "", TextColor3 = Th.Text, TextScaled = true, TextStrokeTransparency = 0.4, TextTransparency = 1, TextStrokeColor3 = Color3.new(0, 0, 0)}, gui)
+local tagline = new("TextLabel", {Size = UDim2.fromOffset(700, 30), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.16), BackgroundTransparency = 1,
+	Text = "", TextColor3 = Th.Text, TextScaled = true, TextStrokeTransparency = 0.5, TextTransparency = 1}, gui)
+local currentIsland
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local here
+			for i, isl in C.Islands do
+				local flat = Vector3.new(root.Position.X - isl.Pos.X, 0, root.Position.Z - isl.Pos.Z)
+				if flat.Magnitude < isl.Radius * 1.15 then here = i end
+			end
+			if here and here ~= currentIsland then
+				local isl = C.Islands[here]
+				local look = isl.Look
+				arrive.Font, tagline.Font = look.Font, look.Font
+				arrive.Size = UDim2.fromOffset(700, 90 * look.FontScale)
+				tagline.Position = UDim2.new(0.5, 0, 0.16, 90 * look.FontScale + 4)
+				arrive.Text, tagline.Text = isl.Name, isl.Tagline
+				arrive.TextColor3 = isl.Crystal:Lerp(Color3.new(1, 1, 1), 0.45)
+				for _, l in {arrive, tagline} do
+					TS:Create(l, TweenInfo.new(0.6), {TextTransparency = 0, TextStrokeTransparency = 0.4}):Play()
+				end
+				task.delay(3.5, function()
+					for _, l in {arrive, tagline} do TS:Create(l, TweenInfo.new(1), {TextTransparency = 1, TextStrokeTransparency = 1}):Play() end
+				end)
+			end
+			currentIsland = here or currentIsland
+		end
+	end
+end)

@@ -102,17 +102,29 @@ function M.Pickaxe(pick)
 end
 
 -- ================= ORE + FRAGMENT =================
--- Ore: a rough rock chunk with veins and a cluster of pointed crystals (or metal nuggets for metal ores).
--- Fragment: a cut gem (a cube balanced on its corner) with a smaller chip next to it.
--- Rarer = more crystals, glowing core, sparkles. Wet / Rusted / Acidic mutations show on the model.
-local VERTEX_UP = CFrame.Angles(math.rad(45), 0, math.rad(35.26)) -- turns a cube so a corner points up (gem shape)
+-- Gem ores look like chunky faceted crystals (light, mid and dark faces), like Nihal's reference picture.
+-- Metal ores stay as rock with metal nuggets. Rarer = glow + sparkles. Wet / Rusted / Acidic show on the model.
+local VERTEX_UP = CFrame.Angles(math.rad(45), 0, math.rad(35.26)) -- turns a cube so a corner points up (gem point)
 
-local function crystal(m, base, w, h, color, mat)
-	-- a 4-sided prism with a pointed cap, standing on "base"
-	local body = part(m, V3(w, h, w), base * CF(0, h / 2, 0) * CFrame.Angles(0, math.rad(45), 0), color, mat)
-	local cap = part(m, V3(w * 0.72, w * 0.72, w * 0.72), base * CF(0, h + w * 0.1, 0) * CFrame.Angles(0, math.rad(45), 0) * VERTEX_UP, color, mat)
-	if mat == Mat.Glass then body.Transparency, cap.Transparency = 0.12, 0.12 end
-	return body
+-- One faceted crystal standing on "base": a 6-sided body (3 crossed slabs, each a different shade) and a pointed top.
+function M.Crystal(parent, base, w, h, color, glassy)
+	local light, dark = color:Lerp(Color3.new(1, 1, 1), 0.32), color:Lerp(Color3.new(0, 0, 0), 0.3)
+	local shades = {light, color, dark}
+	local mat = glassy and Mat.Glass or Mat.SmoothPlastic
+	local first
+	for k = 0, 2 do
+		local slab = part(parent, V3(w, h, w * 0.58), base * CF(0, h / 2, 0) * CFrame.Angles(0, math.rad(k * 60), 0), shades[k + 1], mat)
+		slab.Reflectance = 0.08
+		if glassy then slab.Transparency = 0.08 end
+		first = first or slab
+	end
+	-- pointed top: a big gem point, then a smaller sharper one
+	part(parent, V3(w * 0.82, w * 0.82, w * 0.82), base * CF(0, h + w * 0.02, 0) * CFrame.Angles(0, math.rad(15), 0) * VERTEX_UP, light, mat).Reflectance = 0.1
+	part(parent, V3(w * 0.45, w * 0.45, w * 0.45), base * CF(0, h + w * 0.42, 0) * CFrame.Angles(0, math.rad(40), 0) * VERTEX_UP, light:Lerp(Color3.new(1, 1, 1), 0.2), mat)
+	-- a bright edge highlight down the front
+	local hl = part(parent, V3(w * 0.08, h * 0.85, w * 0.08), base * CF(w * 0.3, h * 0.5, -w * 0.18) * CFrame.Angles(0, math.rad(30), 0), Color3.new(1, 1, 1), Mat.Neon)
+	hl.Transparency = 0.55
+	return first
 end
 
 function M.Ore(oreName, kind, mutation)
@@ -122,50 +134,41 @@ function M.Ore(oreName, kind, mutation)
 	local rusted = mutation == "Wet" and o and o.Metal
 	local rIdx = o and C.RarityIndex[o.Rarity] or 1
 	local metal = o and o.Metal
-	local mat = rIdx >= 4 and Mat.Neon or (metal and Mat.Metal or (rIdx >= 2 and Mat.Glass or Mat.Slate))
 	if rusted then col = col:Lerp(rgb(150, 75, 40), 0.55) elseif mut then col = col:Lerp(mut.Color, 0.25) end
+	local glassy = rIdx == 2 or rIdx == 3
 	local m = Instance.new("Model"); m.Name = "OreModel"
 	local rng = Random.new(#oreName * 7 + (kind == "frag" and 3 or 0))
 
-	if kind == "frag" then
-		local gem = part(m, V3(0.62, 0.62, 0.62), CF() * VERTEX_UP, col, metal and Mat.Metal or mat); m.PrimaryPart = gem
-		if mat == Mat.Glass then gem.Transparency = 0.1 end
-		if metal then -- a lumpy nugget instead of a cut gem
-			part(m, V3(0.5, 0.36, 0.42), CF(0.18, -0.05, 0.08) * CFrame.Angles(0.4, 0.9, 0.2), col, Mat.Metal)
-			part(m, V3(0.12, 0.12, 0.12), CF(-0.1, 0.32, 0.12), rgb(255, 255, 255), Mat.Neon, Enum.PartType.Ball).Transparency = 0.3 -- shine
-		else
-			local chip = part(m, V3(0.32, 0.32, 0.32), CF(0.34, -0.2, 0.12) * VERTEX_UP * CFrame.Angles(0, 0.6, 0), col, mat)
-			if mat == Mat.Glass then chip.Transparency = 0.1 end
-		end
-		if rIdx >= 4 then light(gem, o.Glow or col, 4, 0.8) end
-	else
+	if metal then
+		-- rock chunk with metal nuggets (fragments are a single nugget)
 		local rock = rgb(95, 90, 92):Lerp(col, 0.15)
-		local base = part(m, V3(1.25, 0.8, 1.1), CF() * CFrame.Angles(0.15, 0.4, 0.1), rock, Mat.Rock); m.PrimaryPart = base
-		part(m, V3(0.8, 0.6, 0.75), CF(-0.35, 0.15, 0.25) * CFrame.Angles(0.5, 1.1, 0.3), rock:Lerp(Color3.new(0, 0, 0), 0.15), Mat.Rock)
-		part(m, V3(0.7, 0.55, 0.7), CF(0.4, -0.1, -0.3) * CFrame.Angles(-0.3, 0.2, 0.6), rock:Lerp(Color3.new(1, 1, 1), 0.08), Mat.Rock, Enum.PartType.Ball)
-		-- veins of ore running across the rock
-		for k = 1, 2 do
-			part(m, V3(0.08, 0.7, 1.15), CF(-0.25 + k * 0.3, 0.02, 0) * CFrame.Angles(0, 0.4, 0.35 * k), col, metal and Mat.Metal or Mat.Neon).Transparency = metal and 0 or 0.25
-		end
-		if metal then
-			for k = 1, 2 + math.min(rIdx, 4) do -- metal nuggets poking out
-				local a = k * 2.1
-				part(m, V3(0.28, 0.22, 0.26), CF(math.cos(a) * 0.45, 0.32 + rng:NextNumber(0, 0.12), math.sin(a) * 0.4) * CFrame.Angles(rng:NextNumber(0, 1), a, rng:NextNumber(0, 1)), col, Mat.Metal)
-			end
-			if rIdx >= 3 then for k = 1, 2 do crystal(m, CF(math.cos(k * 3) * 0.25, 0.3, math.sin(k * 3) * 0.25) * CFrame.Angles(0.25 * k, 0, -0.2 * k), 0.2, 0.45, col, mat) end end
+		if kind == "frag" then
+			local n = part(m, V3(0.55, 0.42, 0.48), CF() * CFrame.Angles(0.4, 0.9, 0.2), col, Mat.Metal); m.PrimaryPart = n
+			part(m, V3(0.34, 0.3, 0.3), CF(0.22, 0.12, 0.1) * CFrame.Angles(0.8, 0.3, 0.5), col:Lerp(Color3.new(1, 1, 1), 0.15), Mat.Metal)
 		else
-			for k = 1, 2 + math.min(rIdx, 4) do -- crystal cluster splaying outward
-				local a = k * 2.4
-				local h = rng:NextNumber(0.45, 0.75) + rIdx * 0.07
-				local tilt = CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5)
-				crystal(m, CF(math.cos(a) * 0.28, 0.25, math.sin(a) * 0.25) * tilt, 0.2 + rIdx * 0.015, h, col, mat)
+			local base = part(m, V3(1.25, 0.8, 1.1), CF() * CFrame.Angles(0.15, 0.4, 0.1), rock, Mat.Rock); m.PrimaryPart = base
+			part(m, V3(0.8, 0.6, 0.75), CF(-0.35, 0.15, 0.25) * CFrame.Angles(0.5, 1.1, 0.3), rock:Lerp(Color3.new(0, 0, 0), 0.15), Mat.Rock)
+			for k = 1, 3 + math.min(rIdx, 4) do
+				local a = k * 2.1
+				part(m, V3(0.3, 0.24, 0.28), CF(math.cos(a) * 0.45, 0.32 + rng:NextNumber(0, 0.12), math.sin(a) * 0.4) * CFrame.Angles(rng:NextNumber(0, 1), a, rng:NextNumber(0, 1)), col, Mat.Metal)
 			end
+			for k = 1, 2 do part(m, V3(0.08, 0.7, 1.15), CF(-0.25 + k * 0.3, 0.02, 0) * CFrame.Angles(0, 0.4, 0.35 * k), col, Mat.Metal) end
 		end
-		if rIdx >= 4 then -- glowing core peeking through
-			local core = part(m, V3(0.45, 0.45, 0.45), CF(0, 0.15, 0), o.Glow or col, Mat.Neon, Enum.PartType.Ball); core.Transparency = 0.2
-			light(core, o.Glow or col, 6, 1)
-		end
+	elseif kind == "frag" then
+		-- one faceted shard + a small chip
+		local root = M.Crystal(m, CF(0, -0.45, 0) * CFrame.Angles(0.15, 0.3, -0.12), 0.38, 0.7, col, glassy); m.PrimaryPart = root
+		M.Crystal(m, CF(0.28, -0.45, 0.1) * CFrame.Angles(0.2, 1.2, 0.5), 0.2, 0.3, col, glassy)
+	else
+		-- big faceted crystal leaning a little, with smaller ones around its foot, on a dark rock base
+		local rock = rgb(70, 64, 66):Lerp(col, 0.12)
+		local base = part(m, V3(0.95, 0.4, 0.85), CF(0, -0.75, 0) * CFrame.Angles(0.1, 0.5, 0.05), rock, Mat.Rock); m.PrimaryPart = base
+		part(m, V3(0.6, 0.35, 0.55), CF(0.3, -0.7, -0.25) * CFrame.Angles(0.3, 1.2, 0.2), rock:Lerp(Color3.new(0, 0, 0), 0.2), Mat.Rock)
+		M.Crystal(m, CF(-0.05, -0.65, 0) * CFrame.Angles(0.08, 0.2, -0.14), 0.5 + rIdx * 0.02, 1.0 + rIdx * 0.06, col, glassy)
+		M.Crystal(m, CF(0.3, -0.65, 0.12) * CFrame.Angles(0.2, 1.1, 0.55), 0.3, 0.55, col, glassy)
+		if rIdx >= 2 then M.Crystal(m, CF(-0.3, -0.65, -0.18) * CFrame.Angles(-0.3, 2.2, -0.5), 0.26, 0.45, col, glassy) end
+		if rIdx >= 4 then M.Crystal(m, CF(0.05, -0.65, -0.32) * CFrame.Angles(-0.55, 0.4, 0.1), 0.22, 0.4, col, glassy) end
 	end
+	if rIdx >= 4 then light(m.PrimaryPart, o.Glow or col, 7, 1.1) end
 	if rIdx >= 5 then -- sparkles for Legendary / Mythical
 		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission = 5, NumberRange.new(0.8, 1.4), NumberRange.new(0.3, 0.8), 1
 		e.Color, e.Size, e.Transparency = ColorSequence.new(o.Glow or col), NumberSequence.new(0.18, 0), NumberSequence.new(0, 1); e.Parent = m.PrimaryPart
@@ -173,7 +176,7 @@ function M.Ore(oreName, kind, mutation)
 	if mut then
 		local mc = rusted and rgb(170, 90, 45) or mut.Color
 		for k = 1, 5 do -- droplets / rust spots / acid drips
-			local p = part(m, V3(0.14, rusted and 0.1 or 0.18, 0.14), CF(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.25, 0.5), rng:NextNumber(-0.5, 0.5)), mc,
+			local p = part(m, V3(0.14, rusted and 0.1 or 0.18, 0.14), CF(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.5, 0.4), rng:NextNumber(-0.4, 0.4)), mc,
 				rusted and Mat.CorrodedMetal or (mutation == "Acid" and Mat.Neon or Mat.Glass), (not rusted) and Enum.PartType.Ball or nil)
 			if mutation == "Wet" and not rusted then p.Transparency = 0.25; p.Reflectance = 0.4 end
 		end
@@ -206,12 +209,23 @@ function M.DressNode(node, oreName, rng)
 			CF(rng:NextNumber(-1, 1) * s * .42, rng:NextNumber(-.25, .2) * s, rng:NextNumber(-1, 1) * s * .42) * CFrame.Angles(rng:NextNumber(0, 1), rng:NextNumber(0, 3), rng:NextNumber(0, 1)),
 			node.Color:Lerp(Color3.new(0, 0, 0), rng:NextNumber(0, .25)), Mat.Rock)
 	end
-	-- crystals: more, bigger and glowier the rarer the ore
-	local crystalMat = rIdx >= 4 and Mat.Neon or (rIdx >= 2 and Mat.Glass or Mat.Slate)
+	-- crystals (gems) or nuggets (metals): more and bigger the rarer the ore
 	for _ = 1, 2 + rIdx do
 		local h, ang = rng:NextNumber(1.2, 2.2) + rIdx * 0.35, rng:NextNumber(0, 6.28)
-		deco(V3(0.5 + rIdx * 0.08, h, 0.5 + rIdx * 0.08), CF(math.cos(ang) * s * 0.32, s * 0.375 + h * 0.25, math.sin(ang) * s * 0.32) * CFrame.Angles(rng:NextNumber(-.5, .5), 0, rng:NextNumber(-.5, .5)),
-			col, crystalMat, crystalMat == Mat.Glass and 0.1 or 0)
+		local at = cf * CF(math.cos(ang) * s * 0.3, s * 0.3, math.sin(ang) * s * 0.3) * CFrame.Angles(rng:NextNumber(-.45, .45), rng:NextNumber(0, 6), rng:NextNumber(-.45, .45))
+		if o.Metal then
+			deco(V3(0.9, 0.7, 0.8) * (1 + rIdx * 0.1), CF(math.cos(ang) * s * 0.32, s * 0.38, math.sin(ang) * s * 0.32) * CFrame.Angles(rng:NextNumber(0, 1), ang, rng:NextNumber(0, 1)), col, Mat.Metal)
+		else
+			local before = {}
+			for _, c in node:GetChildren() do before[c] = true end
+			M.Crystal(node, at, 0.6 + rIdx * 0.08, h, col, rIdx == 2 or rIdx == 3)
+			for _, c in node:GetChildren() do
+				if not before[c] and c:IsA("BasePart") then
+					c.Name = "Deco"; c.Anchored, c.CanCollide, c.CanQuery = true, false, false
+					c:SetAttribute("T0", c.Transparency)
+				end
+			end
+		end
 	end
 	if rIdx >= 3 then light(node, o.Glow or col, 8 + rIdx * 2, 0.5 + rIdx * 0.15) end
 	if rIdx >= 5 then

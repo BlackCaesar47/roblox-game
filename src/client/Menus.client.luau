@@ -41,6 +41,7 @@ local function render()
 	if not current or not U.Data then return end
 	for _, c in body:GetChildren() do c:Destroy() end -- also removes the old grid/list layout
 	clear(footer)
+	title.Font = Enum.Font.GothamBlack
 	renderers[current](U.Data, currentArg)
 end
 local function setTabs(list)
@@ -93,6 +94,9 @@ local function itemTile(parent, key, count, order)
 		Text = fav and "★" or "☆", TextColor3 = fav and Color3.new(0, 0, 0) or Th.Text, Font = Enum.Font.GothamBold, TextSize = 18}, t)
 	corner(star, 14)
 	star.Activated:Connect(function() U.click(); act("Favorite", key) end)
+	t.InputBegan:Connect(function(input) -- right-click the tile to favorite too
+		if input.UserInputType == Enum.UserInputType.MouseButton2 then U.click(); act("Favorite", key) end
+	end)
 	return t
 end
 local function sortedKeys(items, kind)
@@ -110,7 +114,7 @@ end
 
 -- ===== INVENTORY =====
 renderers.Inventory = function(d)
-	title.Text = "🎒 Inventory"
+	title.Text = "🎒 Inventory  ·  right-click to ⭐"
 	setTabs({"Ores", "Fragments"})
 	local kind = currentTab == "Ores" and "ore" or "frag"
 	local keys = sortedKeys(d.Items, kind)
@@ -186,6 +190,7 @@ renderers.Shop = function(d, islandIdx)
 	local isl = C.Islands[islandIdx or 1]
 	local wizard = isl and isl.Special == "wizard"
 	title.Text = wizard and "🔮 The Wizard" or ("⛏ " .. (isl and isl.Name or "") .. " Merchant")
+	if isl and isl.Look then title.Font = isl.Look.Font end -- each island's shop uses that island's font
 	setTabs(wizard and {"Enchants"} or {"Sell", "Pickaxes", "Enchants"})
 	list(body)
 	if currentTab == "Sell" then

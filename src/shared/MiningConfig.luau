@@ -131,6 +131,23 @@ C.Islands = {
 	 Color = rgb(90, 70, 140), Tree = "spire", Crystal = rgb(200, 140, 255), Ores = {}},
 }
 
+-- How each island looks: its own ground, beach, hills, coastline, font and text size.
+local Mat = Enum.Material
+local looks = {
+	{Ground = Mat.Grass,      Beach = Mat.Sand,    Hill = Mat.Grass,      Hills = 12, HillSize = {18, 42}, Lobes = 3, Font = Enum.Font.FredokaOne,  FontScale = 1.0},
+	{Ground = Mat.Sand,       Beach = Mat.Sand,    Hill = Mat.Sand,       Hills = 9,  HillSize = {14, 30}, Lobes = 5, Font = Enum.Font.LuckiestGuy, FontScale = 1.1},
+	{Ground = Mat.Snow,       Beach = Mat.Glacier, Hill = Mat.Snow,       Hills = 16, HillSize = {25, 60}, Lobes = 2, Font = Enum.Font.Michroma,    FontScale = 0.85},
+	{Ground = Mat.Basalt,     Beach = Mat.Rock,    Hill = Mat.Basalt,     Hills = 10, HillSize = {20, 50}, Lobes = 4, Font = Enum.Font.Bangers,     FontScale = 1.25},
+	{Ground = Mat.Slate,      Beach = Mat.Asphalt, Hill = Mat.Slate,      Hills = 7,  HillSize = {15, 35}, Lobes = 6, Font = Enum.Font.SciFi,       FontScale = 1.0},
+	{Ground = Mat.LeafyGrass, Beach = Mat.Sand,    Hill = Mat.LeafyGrass, Hills = 6,  HillSize = {15, 30}, Lobes = 2, Font = Enum.Font.Fondamento,  FontScale = 1.15},
+}
+for i, isl in C.Islands do isl.Look = looks[i] end
+-- Terrain colors (each material is only used as ground on one island, so recoloring is safe)
+C.TerrainColors = {
+	[Mat.Slate] = rgb(85, 60, 120), [Mat.Asphalt] = rgb(45, 35, 65), [Mat.LeafyGrass] = rgb(110, 95, 170),
+	[Mat.Basalt] = rgb(55, 45, 45), [Mat.Grass] = rgb(105, 165, 80), [Mat.Glacier] = rgb(170, 215, 240),
+}
+
 -- Lookups
 C.OreInfo = {}
 for i, isl in C.Islands do

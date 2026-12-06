@@ -451,9 +451,19 @@ bind("UnlockSign", function(sign)
 end)
 
 -- ===== Island events =====
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.FilterDescendantsInstances = {workspace.Terrain}
+groundParams.IgnoreWater = true
+-- a random spot on dry land of the island, returned at ground height
 local function islandSpot(isl, minF, maxF)
-	local a, r = math.random() * math.pi * 2, isl.Radius * (minF + math.random() * (maxF - minF))
-	return isl.Pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	for _ = 1, 30 do
+		local a, r = math.random() * math.pi * 2, isl.Radius * (minF + math.random() * (maxF - minF))
+		local p = isl.Pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local hit = workspace:Raycast(p + Vector3.new(0, 400, 0), Vector3.new(0, -460, 0), groundParams)
+		if hit and hit.Position.Y > 1.5 then return hit.Position end
+	end
+	return isl.Pos + Vector3.new(0, 4, 0)
 end
 local function announce(text, color, seconds) Banner:FireAllClients(text, color, seconds) end
 local eventStuff = {}
@@ -467,7 +477,7 @@ runners.Meteor = function(i, isl)
 			local s = 7
 			local node = Instance.new("Part"); node.Name = "Meteor"; node.Anchored = true; node.Size = Vector3.new(s, s * 0.75, s)
 			node.Material = Enum.Material.Basalt; node.Color = rgb(60, 45, 40)
-			local landCF = CFrame.new(ground + Vector3.new(0, 4 + s * 0.3, 0)) * CFrame.Angles(0, math.random() * 6, 0)
+			local landCF = CFrame.new(ground + Vector3.new(0, s * 0.3, 0)) * CFrame.Angles(0, math.random() * 6, 0)
 			node.CFrame = landCF + Vector3.new(60, 260, 40); node.Parent = folder
 			local fire = Instance.new("Fire"); fire.Size = 12; fire.Heat = 20; fire.Parent = node
 			local t = TS:Create(node, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {CFrame = landCF}); t:Play(); t.Completed:Wait()
@@ -492,7 +502,7 @@ runners.Bloom = function(i, isl)
 	end
 end
 runners.Treasure = function(i, isl)
-	local spot = islandSpot(isl, 0.3, 0.8) + Vector3.new(0, 5, 0)
+	local spot = islandSpot(isl, 0.3, 0.8) + Vector3.new(0, 1.2, 0)
 	local chest = Instance.new("Model"); chest.Name = "TreasureChest"
 	local base = Instance.new("Part"); base.Anchored = true; base.Size = Vector3.new(4, 2.4, 2.6); base.CFrame = CFrame.new(spot); base.Color = rgb(130, 85, 45); base.Material = Enum.Material.WoodPlanks; base.Parent = chest
 	local lid = Instance.new("Part"); lid.Anchored = true; lid.Size = Vector3.new(4.1, 0.9, 2.7); lid.CFrame = CFrame.new(spot + Vector3.new(0, 1.65, 0)); lid.Color = rgb(150, 100, 55); lid.Material = Enum.Material.WoodPlanks; lid.Parent = chest
