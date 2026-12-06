@@ -23,7 +23,12 @@ local function newData()
 		Spawn = 1, Found = {}, Relics = {}}
 end
 local function notify(plr, text, color, sfx) Notify:FireClient(plr, text, color or Color3.new(1, 1, 1), sfx) end
-local function sync(plr) if Data[plr] then Sync:FireClient(plr, Data[plr]) end end
+local syncTools -- defined below (ores + fragments as tools in the hotbar)
+local function sync(plr)
+	if not Data[plr] then return end
+	Sync:FireClient(plr, Data[plr])
+	if syncTools then syncTools(plr) end
+end
 local function isAdmin(plr)
 	if RunService:IsStudio() or table.find(C.Admins, plr.UserId) then return true end
 	if game.CreatorType == Enum.CreatorType.User then return plr.UserId == game.CreatorId end
@@ -69,6 +74,54 @@ local function giveTool(plr)
 		tool.Unequipped:Connect(function() show(true) end)
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid"); if hum then hum:EquipTool(tool) end
+	-- keep the pickaxe in hotbar slot 1: move the ore tools back behind it
+	for _, t in plr.Backpack:GetChildren() do if t:IsA("Tool") and t:GetAttribute("ItemKey") then t.Parent = nil; t.Parent = plr.Backpack end end
+	if syncTools then syncTools(plr) end
+end
+
+-- ===== Ores + fragments as tools in the hotbar (toolbox) =====
+local function itemOrder(a, b)
+	local ka, na = C.ParseKey(a); local kb, nb = C.ParseKey(b)
+	if ka ~= kb then return ka == "ore" end
+	local oa, ob = C.OreInfo[na], C.OreInfo[nb]
+	local ra, rb = oa and C.RarityIndex[oa.Rarity] or 0, ob and C.RarityIndex[ob.Rarity] or 0
+	if ra ~= rb then return ra > rb end
+	return C.ItemValue(a) > C.ItemValue(b)
+end
+local function makeItemTool(key)
+	local kind, name, mut = C.ParseKey(key)
+	local tool = Instance.new("Tool"); tool.CanBeDropped = false; tool:SetAttribute("ItemKey", key)
+	local m = Models.Ore(name, kind, mut)
+	local handle = m.PrimaryPart; handle.Name = "Handle"
+	for _, p in m:GetChildren() do
+		if p:IsA("BasePart") and p ~= handle then local w = Instance.new("WeldConstraint"); w.Part0, w.Part1 = handle, p; w.Parent = p end
+		p.Parent = tool
+	end
+	m:Destroy()
+	tool.Grip = CFrame.new(0, -0.35, 0.15) -- held out in front of the hand
+	return tool
+end
+syncTools = function(plr)
+	local d = Data[plr]; local bp = plr:FindFirstChildOfClass("Backpack")
+	if not d or not bp then return end
+	local have = {}
+	for _, c in {bp, plr.Character} do
+		if c then for _, t in c:GetChildren() do
+			local key = t:IsA("Tool") and t:GetAttribute("ItemKey")
+			if key then if have[key] then t:Destroy() else have[key] = t end end
+		end end
+	end
+	for key, t in have do if (d.Items[key] or 0) <= 0 then t:Destroy(); have[key] = nil end end
+	local keys = {}
+	for key, n in d.Items do if n > 0 then table.insert(keys, key) end end
+	table.sort(keys, itemOrder)
+	for _, key in keys do
+		local t = have[key]
+		if not t then t = makeItemTool(key); t.Parent = bp end
+		local _, name = C.ParseKey(key); local o = C.OreInfo[name]
+		t.Name = C.ItemName(key) .. " x" .. C.Short(d.Items[key])
+		t.ToolTip = (o and o.Rarity or "") .. " · $" .. C.Short(C.ItemValue(key)) .. " each" .. (d.Favs[key] and " · ⭐" or "")
+	end
 end
 
 -- ===== R6 characters, spawning at the player's chosen island =====

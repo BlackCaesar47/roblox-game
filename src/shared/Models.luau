@@ -102,34 +102,87 @@ function M.Pickaxe(pick)
 end
 
 -- ================= ORE + FRAGMENT =================
--- A chunk of rock with crystals of the ore's color sticking out. Fragments are one small shard.
+-- Ore: a rough rock chunk with veins and a cluster of pointed crystals (or metal nuggets for metal ores).
+-- Fragment: a cut gem (a cube balanced on its corner) with a smaller chip next to it.
+-- Rarer = more crystals, glowing core, sparkles. Wet / Rusted / Acidic mutations show on the model.
+local VERTEX_UP = CFrame.Angles(math.rad(45), 0, math.rad(35.26)) -- turns a cube so a corner points up (gem shape)
+
+local function crystal(m, base, w, h, color, mat)
+	-- a 4-sided prism with a pointed cap, standing on "base"
+	local body = part(m, V3(w, h, w), base * CF(0, h / 2, 0) * CFrame.Angles(0, math.rad(45), 0), color, mat)
+	local cap = part(m, V3(w * 0.72, w * 0.72, w * 0.72), base * CF(0, h + w * 0.1, 0) * CFrame.Angles(0, math.rad(45), 0) * VERTEX_UP, color, mat)
+	if mat == Mat.Glass then body.Transparency, cap.Transparency = 0.12, 0.12 end
+	return body
+end
+
 function M.Ore(oreName, kind, mutation)
 	local o = C.OreInfo[oreName]
 	local col = o and o.Color or rgb(200, 200, 200)
 	local mut = mutation and C.Mutations[mutation]
-	if mut then col = col:Lerp(mut.Color, 0.3) end
+	local rusted = mutation == "Wet" and o and o.Metal
 	local rIdx = o and C.RarityIndex[o.Rarity] or 1
-	local crystalMat = rIdx >= 4 and Mat.Neon or (rIdx >= 2 and Mat.Glass or Mat.Slate)
+	local metal = o and o.Metal
+	local mat = rIdx >= 4 and Mat.Neon or (metal and Mat.Metal or (rIdx >= 2 and Mat.Glass or Mat.Slate))
+	if rusted then col = col:Lerp(rgb(150, 75, 40), 0.55) elseif mut then col = col:Lerp(mut.Color, 0.25) end
 	local m = Instance.new("Model"); m.Name = "OreModel"
 	local rng = Random.new(#oreName * 7 + (kind == "frag" and 3 or 0))
+
 	if kind == "frag" then
-		local shard = part(m, V3(0.45, 1.3, 0.45), CF() * CFrame.Angles(0.3, 0.6, 0.25), col, crystalMat); m.PrimaryPart = shard
-		part(m, V3(0.3, 0.7, 0.3), CF(0.25, -0.3, 0.1) * CFrame.Angles(-0.4, 0, -0.5), col, crystalMat)
-	else
-		local base = part(m, V3(1.4, 1.1, 1.3), CF() * CFrame.Angles(0.2, 0.5, 0.1), rgb(110, 105, 105):Lerp(col, 0.25), Mat.Slate); m.PrimaryPart = base
-		for k = 1, 3 + math.min(rIdx, 3) do
-			local a = k * 2.2
-			local hgt = rng:NextNumber(0.6, 1.1) + rIdx * 0.08
-			part(m, V3(0.35, hgt, 0.35), CF(math.cos(a) * 0.45, 0.45 + hgt * 0.25, math.sin(a) * 0.45) * CFrame.Angles(rng:NextNumber(-0.6, 0.6), 0, rng:NextNumber(-0.6, 0.6)), col, crystalMat)
+		local gem = part(m, V3(0.62, 0.62, 0.62), CF() * VERTEX_UP, col, metal and Mat.Metal or mat); m.PrimaryPart = gem
+		if mat == Mat.Glass then gem.Transparency = 0.1 end
+		if metal then -- a lumpy nugget instead of a cut gem
+			part(m, V3(0.5, 0.36, 0.42), CF(0.18, -0.05, 0.08) * CFrame.Angles(0.4, 0.9, 0.2), col, Mat.Metal)
+			part(m, V3(0.12, 0.12, 0.12), CF(-0.1, 0.32, 0.12), rgb(255, 255, 255), Mat.Neon, Enum.PartType.Ball).Transparency = 0.3 -- shine
+		else
+			local chip = part(m, V3(0.32, 0.32, 0.32), CF(0.34, -0.2, 0.12) * VERTEX_UP * CFrame.Angles(0, 0.6, 0), col, mat)
+			if mat == Mat.Glass then chip.Transparency = 0.1 end
 		end
+		if rIdx >= 4 then light(gem, o.Glow or col, 4, 0.8) end
+	else
+		local rock = rgb(95, 90, 92):Lerp(col, 0.15)
+		local base = part(m, V3(1.25, 0.8, 1.1), CF() * CFrame.Angles(0.15, 0.4, 0.1), rock, Mat.Rock); m.PrimaryPart = base
+		part(m, V3(0.8, 0.6, 0.75), CF(-0.35, 0.15, 0.25) * CFrame.Angles(0.5, 1.1, 0.3), rock:Lerp(Color3.new(0, 0, 0), 0.15), Mat.Rock)
+		part(m, V3(0.7, 0.55, 0.7), CF(0.4, -0.1, -0.3) * CFrame.Angles(-0.3, 0.2, 0.6), rock:Lerp(Color3.new(1, 1, 1), 0.08), Mat.Rock, Enum.PartType.Ball)
+		-- veins of ore running across the rock
+		for k = 1, 2 do
+			part(m, V3(0.08, 0.7, 1.15), CF(-0.25 + k * 0.3, 0.02, 0) * CFrame.Angles(0, 0.4, 0.35 * k), col, metal and Mat.Metal or Mat.Neon).Transparency = metal and 0 or 0.25
+		end
+		if metal then
+			for k = 1, 2 + math.min(rIdx, 4) do -- metal nuggets poking out
+				local a = k * 2.1
+				part(m, V3(0.28, 0.22, 0.26), CF(math.cos(a) * 0.45, 0.32 + rng:NextNumber(0, 0.12), math.sin(a) * 0.4) * CFrame.Angles(rng:NextNumber(0, 1), a, rng:NextNumber(0, 1)), col, Mat.Metal)
+			end
+			if rIdx >= 3 then for k = 1, 2 do crystal(m, CF(math.cos(k * 3) * 0.25, 0.3, math.sin(k * 3) * 0.25) * CFrame.Angles(0.25 * k, 0, -0.2 * k), 0.2, 0.45, col, mat) end end
+		else
+			for k = 1, 2 + math.min(rIdx, 4) do -- crystal cluster splaying outward
+				local a = k * 2.4
+				local h = rng:NextNumber(0.45, 0.75) + rIdx * 0.07
+				local tilt = CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5)
+				crystal(m, CF(math.cos(a) * 0.28, 0.25, math.sin(a) * 0.25) * tilt, 0.2 + rIdx * 0.015, h, col, mat)
+			end
+		end
+		if rIdx >= 4 then -- glowing core peeking through
+			local core = part(m, V3(0.45, 0.45, 0.45), CF(0, 0.15, 0), o.Glow or col, Mat.Neon, Enum.PartType.Ball); core.Transparency = 0.2
+			light(core, o.Glow or col, 6, 1)
+		end
+	end
+	if rIdx >= 5 then -- sparkles for Legendary / Mythical
+		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission = 5, NumberRange.new(0.8, 1.4), NumberRange.new(0.3, 0.8), 1
+		e.Color, e.Size, e.Transparency = ColorSequence.new(o.Glow or col), NumberSequence.new(0.18, 0), NumberSequence.new(0, 1); e.Parent = m.PrimaryPart
 	end
 	if mut then
-		for k = 1, 4 do -- droplets / acid spots
-			part(m, V3(0.18, 0.18, 0.18), CF(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.3, 0.6), rng:NextNumber(-0.5, 0.5)), mut.Color, Mat.Neon, Enum.PartType.Ball)
+		local mc = rusted and rgb(170, 90, 45) or mut.Color
+		for k = 1, 5 do -- droplets / rust spots / acid drips
+			local p = part(m, V3(0.14, rusted and 0.1 or 0.18, 0.14), CF(rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.25, 0.5), rng:NextNumber(-0.5, 0.5)), mc,
+				rusted and Mat.CorrodedMetal or (mutation == "Acid" and Mat.Neon or Mat.Glass), (not rusted) and Enum.PartType.Ball or nil)
+			if mutation == "Wet" and not rusted then p.Transparency = 0.25; p.Reflectance = 0.4 end
+		end
+		if mutation == "Acid" then
+			local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed = 4, NumberRange.new(0.6, 1), NumberRange.new(0.4, 0.8)
+			e.Color, e.Size, e.LightEmission, e.Acceleration = ColorSequence.new(mut.Color), NumberSequence.new(0.12, 0.02), 0.8, V3(0, 1.5, 0); e.Parent = m.PrimaryPart
 		end
 	end
-	if o and o.Glow then light(m.PrimaryPart, o.Glow, 6, 1) end
-	for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide, p.Massless = false, true end end
+	for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide, p.Massless, p.CanQuery, p.CanTouch = false, true, false, false end end
 	return m
 end
 
