@@ -32,7 +32,13 @@ C.WelcomeChest = {MinCoins = 400, MaxCoins = 900, FragmentTypes = 4, MinFrag = 3
 -- music / pickaxe sounds (or grab free ones from the Creator Store) and paste IDs here.
 C.Sounds = {
 	Music = {}, -- e.g. "rbxassetid://123456789"
-	Ocean = "", Swing = "", Hit = "", Break = "", Rare = "", Boing = "", Chest = "",
+	-- Built-in Roblox sounds as a start. Swap any of these for rbxassetid://... sounds you like better.
+	Ocean = "", Boing = "", Chest = "",
+	Swing = "rbxasset://sounds/swordslash.wav",
+	Hit = "rbxasset://sounds/collide.wav",
+	Break = "rbxasset://sounds/glassbreak.wav",
+	Rare = "rbxasset://sounds/electronicpingshort.wav",
+	Click = "rbxasset://sounds/button.wav",
 }
 
 C.Pickaxes = { -- Level = required player level to BUY. Power = damage, Luck = rarer rolls, Yield = ores per node

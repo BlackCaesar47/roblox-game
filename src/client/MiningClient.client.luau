@@ -18,7 +18,7 @@ local function snd(id, vol, loop)
 	if id == "" then return nil end
 	return new("Sound", {SoundId = id, Volume = vol, Looped = loop}, SoundService)
 end
-local sSwing, sHit, sBreak, sRare = snd(C.Sounds.Swing, 0.5), snd(C.Sounds.Hit, 0.6), snd(C.Sounds.Break, 0.7), snd(C.Sounds.Rare, 0.6)
+local sRare, sClick = snd(C.Sounds.Rare, 0.6), snd(C.Sounds.Click or "", 0.4)
 local ocean = snd(C.Sounds.Ocean, 0.25, true); if ocean then ocean:Play() end
 local function play(s) if s then s.PlaybackSpeed = 0.9 + math.random()*0.25; s:Play() end end
 task.spawn(function()
@@ -70,7 +70,7 @@ local function render()
 		if btn then
 			local b = new("TextButton", {Size = UDim2.fromOffset(130,30), Position = UDim2.new(1,-138,0.5,-15), Text = btn, TextSize = 13, Font = Enum.Font.GothamBold, TextColor3 = Color3.new(1,1,1),
 				BackgroundColor3 = canDo and Color3.fromRGB(70,170,110) or Color3.fromRGB(90,90,100)}, f); corner(b, 6)
-			b.Activated:Connect(function() local ok, msg = R.Shop:InvokeServer(action, arg); toast(msg, ok and Color3.fromRGB(150,255,170) or Color3.fromRGB(255,130,130)) end)
+			b.Activated:Connect(function() play(sClick); local ok, msg = R.Shop:InvokeServer(action, arg); toast(msg, ok and Color3.fromRGB(150,255,170) or Color3.fromRGB(255,130,130)) end)
 		end
 	end
 	if tab == "Sell" then
@@ -111,7 +111,127 @@ R.Sync.OnClientEvent:Connect(function(d)
 	render()
 end)
 
--- Swinging: hold click / tap with the pickaxe near a rock
+-- ===== Mining: one swing per click, effects, sounds =====
+local Debris = game:GetService("Debris")
+local Fx = R:WaitForChild("Fx")
+local fxFolder = Instance.new("Folder"); fxFolder.Name = "MiningFx"; fxFolder.Parent = workspace
+
+local function sfx(id, pos, vol, speed)
+	if not id or id == "" then return end
+	local a = Instance.new("Attachment"); a.Parent = workspace.Terrain; a.WorldPosition = pos
+	local s = Instance.new("Sound"); s.SoundId = id; s.Volume = vol; s.PlaybackSpeed = (speed or 1) * (0.92 + math.random() * 0.16)
+	s.RollOffMinDistance, s.RollOffMaxDistance = 8, 140; s.Parent = a; s:Play()
+	Debris:AddItem(a, 4)
+end
+
+local function crystalColor(node)
+	for _, d in node:GetChildren() do if d:IsA("BasePart") and d.Material == Enum.Material.Glass then return d.Color end end
+	return node.Color
+end
+
+-- Particle burst: rock chips + bright sparks (+ dust for a full break)
+local function burst(pos, color, chips, speed, size, dust)
+	local holder = Instance.new("Part"); holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Transparency, holder.Size, holder.Position = 1, Vector3.one * 0.2, pos; holder.Parent = fxFolder
+	local c = Instance.new("ParticleEmitter")
+	c.Color = ColorSequence.new(color); c.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0)})
+	c.Lifetime = NumberRange.new(0.45, 0.9); c.Speed = NumberRange.new(speed * 0.5, speed); c.SpreadAngle = Vector2.new(75, 75)
+	c.Acceleration = Vector3.new(0, -80, 0); c.Drag = 1.5; c.Rotation = NumberRange.new(0, 360); c.RotSpeed = NumberRange.new(-400, 400)
+	c.LightEmission = 0.2; c.Enabled = false; c.Parent = holder; c:Emit(chips)
+	local sp = Instance.new("ParticleEmitter")
+	sp.Color = ColorSequence.new(Color3.fromRGB(255, 240, 190), color); sp.LightEmission = 1
+	sp.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, size * 0.45), NumberSequenceKeypoint.new(1, 0)})
+	sp.Lifetime = NumberRange.new(0.12, 0.3); sp.Speed = NumberRange.new(speed * 0.8, speed * 1.5); sp.SpreadAngle = Vector2.new(90, 90)
+	sp.Enabled = false; sp.Parent = holder; sp:Emit(math.ceil(chips * 0.7))
+	if dust then
+		local d = Instance.new("ParticleEmitter")
+		d.Color = ColorSequence.new(Color3.fromRGB(190, 180, 165)); d.Transparency = NumberSequence.new(0.35, 1)
+		d.Size = NumberSequence.new(2, 5); d.Lifetime = NumberRange.new(0.8, 1.3); d.Speed = NumberRange.new(3, 8); d.SpreadAngle = Vector2.new(180, 180)
+		d.Drag = 3; d.Enabled = false; d.Parent = holder; d:Emit(14)
+		local l = Instance.new("PointLight"); l.Color, l.Range, l.Brightness = color, 22, 5; l.Parent = holder
+		TS:Create(l, TweenInfo.new(0.5), {Brightness = 0}):Play()
+	end
+	Debris:AddItem(holder, 2)
+end
+
+-- White flash on the rock
+local function flash(node)
+	local h = Instance.new("Highlight"); h.Adornee = node; h.FillColor = Color3.new(1, 1, 1); h.FillTransparency = 0.35
+	h.OutlineTransparency = 1; h.DepthMode = Enum.HighlightDepthMode.Occluded; h.Parent = fxFolder
+	TS:Create(h, TweenInfo.new(0.18), {FillTransparency = 1}):Play(); Debris:AddItem(h, 0.25)
+end
+
+-- Floating damage number
+local function popNumber(pos, text, color)
+	local a = Instance.new("Attachment"); a.Parent = workspace.Terrain; a.WorldPosition = pos
+	local b = Instance.new("BillboardGui"); b.Size = UDim2.fromOffset(90, 34); b.AlwaysOnTop = true; b.Adornee = a; b.Parent = a
+	local t = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = text, TextColor3 = color, TextScaled = true,
+		Font = Enum.Font.GothamBlack, TextStrokeTransparency = 0.2}, b)
+	TS:Create(b, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {StudsOffset = Vector3.new(math.random(-10, 10) / 10, 3, 0)}):Play()
+	TS:Create(t, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {TextTransparency = 1, TextStrokeTransparency = 1}):Play()
+	Debris:AddItem(a, 0.8)
+end
+
+-- HP bar over a rock, shown for a few seconds after each hit
+local bars = {}
+local function showBar(node)
+	local b = bars[node]
+	if not b then
+		local gui = Instance.new("BillboardGui"); gui.Size = UDim2.fromOffset(90, 10); gui.StudsOffset = Vector3.new(0, node.Size.Y / 2 + 3, 0)
+		gui.AlwaysOnTop = true; gui.Adornee = node; gui.Parent = fxFolder
+		local bg = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(20, 22, 30), BackgroundTransparency = 0.2}, gui); corner(bg, 5)
+		local fill = new("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(110, 230, 140)}, bg); corner(fill, 5)
+		b = {gui = gui, fill = fill, t = 0}; bars[node] = b
+	end
+	local frac = math.clamp((node:GetAttribute("HP") or 0) / math.max(node:GetAttribute("MaxHP") or 1, 1), 0, 1)
+	TS:Create(b.fill, TweenInfo.new(0.15), {Size = UDim2.fromScale(frac, 1)}):Play()
+	b.gui.Enabled = true; b.t = os.clock()
+	task.delay(3, function() if bars[node] == b and os.clock() - b.t >= 2.9 then b.gui.Enabled = false end end)
+end
+
+-- Little camera shake for the player who swings
+local function shake(power)
+	local char = plr.Character; local hum = char and char:FindFirstChildOfClass("Humanoid"); if not hum then return end
+	hum.CameraOffset = Vector3.new((math.random() - 0.5) * power, (math.random() - 0.5) * power, 0)
+	TS:Create(hum, TweenInfo.new(0.12), {CameraOffset = Vector3.zero}):Play()
+end
+
+-- Swing animation: raise the arm, chop down, come back up (R6 Right Shoulder)
+local baseC0 = setmetatable({}, {__mode = "k"})
+local function swingArm(char)
+	local torso = char and char:FindFirstChild("Torso")
+	local m = torso and torso:FindFirstChild("Right Shoulder"); if not m then return end
+	baseC0[m] = baseC0[m] or m.C0
+	local base = baseC0[m]
+	local up = TS:Create(m, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base * CFrame.Angles(0, 0, 0.95)})
+	local down = TS:Create(m, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {C0 = base * CFrame.Angles(0, 0, -0.75)})
+	local back = TS:Create(m, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base})
+	up:Play(); up.Completed:Wait(); down:Play(); down.Completed:Wait(); back:Play()
+end
+
+local function hitEffects(node, dmg, mine)
+	if not node or not node.Parent then return end
+	local col = crystalColor(node)
+	local top = node.Position + Vector3.new(0, node.Size.Y * 0.35, 0)
+	burst(top, col, 12, 22, 0.35, false)
+	flash(node)
+	sfx(C.Sounds.Hit, top, 0.8, 0.95)
+	sfx(C.Sounds.Click, top, 0.35, 0.55) -- a sharp "tink" on top of the thud
+	if dmg then popNumber(top + Vector3.new(0, 1.5, 0), "-" .. dmg, Color3.fromRGB(255, 230, 140)) end
+	showBar(node)
+	if mine then shake(0.25) end
+end
+
+local function breakEffects(node, mine)
+	if not node or not node.Parent then return end
+	local col = crystalColor(node)
+	burst(node.Position + Vector3.new(0, node.Size.Y * 0.3, 0), col, 45, 38, 0.6, true)
+	sfx(C.Sounds.Break, node.Position, 1, 1)
+	sfx(C.Sounds.Hit, node.Position, 1, 0.6)
+	if bars[node] then bars[node].gui.Enabled = false end
+	if mine then shake(0.7) end
+end
+
 local function nearestNode(root)
 	local best, bd
 	for _, n in CS:GetTagged("OreNode") do
@@ -122,31 +242,44 @@ local function nearestNode(root)
 	end
 	return best
 end
+
+local lastSwing, hooked = 0, setmetatable({}, {__mode = "k"})
 local function hookTool(tool)
-	local active = false
-	tool.Activated:Connect(function()
-		active = true
-		while active and tool.Parent == plr.Character do
-			local root = plr.Character:FindFirstChild("HumanoidRootPart")
-			local node = root and nearestNode(root)
-			if node and data then
-				R.Swing:FireServer(node)
-				local anim = Instance.new("StringValue"); anim.Name, anim.Value = "toolanim", "Slash"; anim.Parent = tool -- triggers default swing animation
-				play(sSwing); task.delay(0.25, function() play(sHit) end)
-			end
-			task.wait(C.Cooldown(data and data.Ench.Speed or 0))
+	if hooked[tool] then return end
+	hooked[tool] = true
+	tool.Activated:Connect(function() -- one click = one swing
+		local char = plr.Character
+		if tool.Parent ~= char then return end
+		local cd = C.Cooldown(data and data.Ench.Speed or 0)
+		if os.clock() - lastSwing < cd then return end
+		lastSwing = os.clock()
+		local root = char:FindFirstChild("HumanoidRootPart")
+		local node = root and data and nearestNode(root)
+		if node then -- face the rock
+			local look = Vector3.new(node.Position.X, root.Position.Y, node.Position.Z)
+			if (look - root.Position).Magnitude > 0.5 then root.CFrame = CFrame.lookAt(root.Position, look) end
 		end
+		sfx(C.Sounds.Swing, root and root.Position or Vector3.zero, 0.45, 1.1)
+		task.spawn(swingArm, char)
+		-- the hit counts when the pickaxe lands; the server's "hit" message then plays the impact effects
+		if node then task.delay(0.22, function() R.Swing:FireServer(node) end) end
 	end)
-	tool.Deactivated:Connect(function() active = false end)
-	tool.Unequipped:Connect(function() active = false end)
 end
-local function onChar(char) char.ChildAdded:Connect(function(c) if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end) end
+local function onChar(char)
+	char.ChildAdded:Connect(function(c) if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end)
+	for _, c in char:GetChildren() do if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end
+end
 plr.CharacterAdded:Connect(onChar); if plr.Character then onChar(plr.Character) end
 
--- Rock-break sound
-local function watch(n) n:GetAttributeChangedSignal("Broken"):Connect(function() if n:GetAttribute("Broken") then play(sBreak) end end) end
-for _, n in CS:GetTagged("OreNode") do watch(n) end
-CS:GetInstanceAddedSignal("OreNode"):Connect(watch)
+Fx.OnClientEvent:Connect(function(kind, who, node, dmg)
+	local mine = who == plr
+	if kind == "hit" then
+		if not mine and who and who.Character then task.spawn(swingArm, who.Character) end -- other players see the swing too
+		hitEffects(node, dmg, mine)
+	elseif kind == "break" then
+		breakEffects(node, mine)
+	end
+end)
 
 -- Admin panel (only appears for admins; the server re-checks every request)
 local adminBuilt = false

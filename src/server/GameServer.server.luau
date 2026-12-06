@@ -9,6 +9,7 @@ local remotes = Instance.new("Folder"); remotes.Name = "MiningRemotes"; remotes.
 local function mk(class, name) local r = Instance.new(class); r.Name = name; r.Parent = remotes; return r end
 local Swing, Notify, Sync, OpenShop, Shop = mk("RemoteEvent","Swing"), mk("RemoteEvent","Notify"), mk("RemoteEvent","Sync"), mk("RemoteEvent","OpenShop"), mk("RemoteFunction","Shop")
 local AdminR = mk("RemoteFunction","Admin")
+local Fx = mk("RemoteEvent","Fx") -- tells every player to play swing / hit / break effects
 local Debris = game:GetService("Debris")
 
 local oreInfo = {}
@@ -30,29 +31,65 @@ local function giveTool(plr)
 	local d = Data[plr]; local char = plr.Character
 	if not d or not char then return end
 	for _, c in {plr.Backpack, char} do local old = c:FindFirstChild("Pickaxe"); if old then old:Destroy() end end
+	local oldBack = char:FindFirstChild("BackPickaxe"); if oldBack then oldBack:Destroy() end
 	local pick = C.Pickaxes[d.Pickaxe]
 	local tool = Instance.new("Tool"); tool.Name = "Pickaxe"; tool.CanBeDropped = false; tool.ToolTip = pick.Name
-	local h = Instance.new("Part"); h.Name = "Handle"; h.Size = Vector3.new(0.5,4,0.5); h.Color = Color3.fromRGB(125,90,55); h.Material = Enum.Material.Wood; h.Parent = tool
-	local function piece(size, off, color, mat)
-		local p = Instance.new("Part"); p.Size = size; p.Color = color; p.Material = mat; p.CanCollide = false; p.Massless = true
-		p.CFrame = h.CFrame * off; p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth; p.Parent = tool
-		local w = Instance.new("WeldConstraint"); w.Part0, w.Part1 = h, p; w.Parent = p
-	end
-	local metal = pick.Luck >= 4 and Enum.Material.Neon or Enum.Material.Metal
-	piece(Vector3.new(0.7,0.5,0.7), CFrame.new(0,-1.9,0), Color3.fromRGB(60,60,65), Enum.Material.Metal)          -- butt cap
-	piece(Vector3.new(0.7,0.9,0.7), CFrame.new(0,1.6,0), Color3.fromRGB(70,70,75), Enum.Material.Metal)           -- collar
-	piece(Vector3.new(1.4,0.8,0.8), CFrame.new(0,2.1,0), pick.Color, metal)                                       -- head
-	piece(Vector3.new(1.7,0.45,0.6), CFrame.new(1.4,1.9,0) * CFrame.Angles(0,0,math.rad(-22)), pick.Color, metal) -- curved tips
-	piece(Vector3.new(1.7,0.45,0.6), CFrame.new(-1.4,1.9,0) * CFrame.Angles(0,0,math.rad(22)), pick.Color, metal)
-	tool.GripPos = Vector3.new(0,-1.2,0) -- cosmetic: tweak Grip to taste
+	local m = C.BuildPickaxe(pick)
+	for _, p in m:GetChildren() do p.Parent = tool end
+	m:Destroy()
+	-- Hand grips the lower handle; turned 90 degrees so the sharp points (not the flat side) hit the rock
+	tool.Grip = CFrame.new(0, -1.3, 0) * CFrame.Angles(0, math.rad(90), 0)
 	tool.Parent = plr.Backpack
+
+	-- A copy strapped diagonally on the back, shown only while the pickaxe is NOT in hand
+	local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+	if torso then
+		local back = C.BuildPickaxe(pick); back.Name = "BackPickaxe"
+		for _, p in back:GetDescendants() do
+			if p:IsA("BasePart") then p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true; p:SetAttribute("T0", p.Transparency) end
+		end
+		local w = Instance.new("Weld"); w.Part0, w.Part1 = torso, back.PrimaryPart
+		w.C0 = CFrame.new(0, 0, 0.85) * CFrame.Angles(0, 0, math.rad(-35)); w.Parent = back.PrimaryPart
+		back.Parent = char
+		local function show(on)
+			for _, p in back:GetDescendants() do
+				if p:IsA("BasePart") then p.Transparency = on and (p:GetAttribute("T0") or 0) or 1
+				elseif p:IsA("Light") or p:IsA("ParticleEmitter") then p.Enabled = on end
+			end
+		end
+		tool.Equipped:Connect(function() show(false) end)
+		tool.Unequipped:Connect(function() show(true) end)
+	end
 	local hum = char:FindFirstChildOfClass("Humanoid"); if hum then hum:EquipTool(tool) end
+end
+
+-- ===== Force R6 characters =====
+Players.CharacterAutoLoads = false
+local function spawnChar(plr)
+	if not plr.Parent then return end
+	local desc
+	if plr.UserId > 0 then
+		local ok, res = pcall(function() return Players:GetHumanoidDescriptionFromUserId(plr.UserId) end)
+		if ok then desc = res end
+	end
+	local char = Players:CreateHumanoidModelFromDescription(desc or Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
+	char.Name = plr.Name
+	local world = workspace:FindFirstChild("MiningWorld")
+	local sp = world and world:FindFirstChild("Spawn")
+	local pos = sp and sp.Position or Vector3.new(0, 5, 0)
+	char:PivotTo(CFrame.new(pos + Vector3.new(math.random(-3, 3), 4, math.random(-3, 3))))
+	local oldChar = plr.Character
+	plr.Character = char
+	char.Parent = workspace
+	if oldChar and oldChar ~= char then oldChar:Destroy() end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then hum.Died:Connect(function() task.wait(Players.RespawnTime); spawnChar(plr) end) end
 end
 
 local function save(plr)
 	if Data[plr] then pcall(function() store:SetAsync("p"..plr.UserId, Data[plr]) end) end
 end
-Players.PlayerAdded:Connect(function(plr)
+local function onPlayer(plr)
 	local d = newData()
 	local ok, res = pcall(function() return store:GetAsync("p"..plr.UserId) end)
 	if ok and res then
@@ -62,9 +99,11 @@ Players.PlayerAdded:Connect(function(plr)
 	Data[plr] = d; Stamina[plr] = {v = C.MaxStamina, last = 0}
 	plr:SetAttribute("MaxStamina", C.MaxStamina); plr:SetAttribute("IsAdmin", isAdmin(plr))
 	plr.CharacterAdded:Connect(function() task.wait(0.5); giveTool(plr) end)
-	if plr.Character then giveTool(plr) end
 	sync(plr)
-end)
+	spawnChar(plr)
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do task.spawn(onPlayer, p) end -- players who joined before this script started
 Players.PlayerRemoving:Connect(function(plr) save(plr); Data[plr], Stamina[plr], LastSwing[plr] = nil, nil, nil end)
 task.spawn(function() while task.wait(60) do for _, p in Players:GetPlayers() do save(p) end end end)
 game:BindToClose(function() for _, p in Players:GetPlayers() do save(p) end end)
@@ -116,6 +155,7 @@ local function breakNode(plr, node, d, isl)
 		if odds >= 20 then notify(plr, ("✨ %s  (1 in %s)"):format(o.Name, fmt(odds)), Color3.fromHSV(math.clamp(odds/2000,0,1)*0.8, 0.5, 1), "rare")
 		else notify(plr, "+1 "..o.Name, Color3.fromRGB(220,220,220)) end
 	end
+	Fx:FireAllClients("break", plr, node)
 	node:SetAttribute("Broken", true); setNode(node, true); chunks(node)
 	task.delay(C.NodeRespawn, function()
 		node:SetAttribute("HP", node:GetAttribute("MaxHP")); node:SetAttribute("Broken", false); setNode(node, false)
@@ -140,7 +180,9 @@ Swing.OnServerEvent:Connect(function(plr, node)
 		local o = roll(isl, C.Pickaxes[d.Pickaxe].Luck)
 		add(d.Frags, o.Name, 1); notify(plr, "🔹 "..o.Name.." Fragment", Color3.fromRGB(150,220,255)); sync(plr)
 	end
-	local hp = node:GetAttribute("HP") - C.Damage(C.Pickaxes[d.Pickaxe], d.Ench.Power)
+	local dmg = C.Damage(C.Pickaxes[d.Pickaxe], d.Ench.Power)
+	local hp = node:GetAttribute("HP") - dmg
+	Fx:FireAllClients("hit", plr, node, math.floor(dmg))
 	if hp <= 0 then breakNode(plr, node, d, isl) else node:SetAttribute("HP", hp) end
 end)
 

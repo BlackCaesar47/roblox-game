@@ -221,7 +221,7 @@ for i, isl in C.Islands do
 end
 
 -- Spawn
-local spawn = Instance.new("SpawnLocation"); spawn.Anchored = true; spawn.Size = Vector3.new(10,1,10); spawn.Position = Vector3.new(0,4.5,0)
+local spawn = Instance.new("SpawnLocation"); spawn.Name = "Spawn"; spawn.Anchored = true; spawn.Size = Vector3.new(10,1,10); spawn.Position = Vector3.new(0,4.5,0)
 spawn.Neutral = true; spawn.Material = M.Cobblestone; spawn.Color = rgb(150,150,150); spawn.Parent = world
 
 -- Market stall
