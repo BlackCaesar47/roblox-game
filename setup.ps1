@@ -1,5 +1,5 @@
 # One-time setup for the Roblox laptop. No sign-in anywhere.
-# Run in PowerShell:  irm https://raw.githubusercontent.com/BlackCaesar47/roblox-game/main/setup.ps1 | iex
+# Run in PowerShell:  irm https://raw.githubusercontent.com/BlackCaesar47/roblox-game/refs/heads/main/setup.ps1 | iex
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue'

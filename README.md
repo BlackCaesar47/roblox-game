@@ -7,7 +7,7 @@ Claude writes the code here. The laptop pulls it into Roblox Studio by itself.
 2. Paste this line and press Enter:
 
 ```
-irm https://raw.githubusercontent.com/BlackCaesar47/roblox-game/main/setup.ps1 | iex
+irm https://raw.githubusercontent.com/BlackCaesar47/roblox-game/refs/heads/main/setup.ps1 | iex
 ```
 
 3. Open Roblox Studio (close and reopen it if it was already open). Open a Baseplate.
