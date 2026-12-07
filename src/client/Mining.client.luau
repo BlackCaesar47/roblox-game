@@ -16,6 +16,18 @@ local function sfx(id, pos, vol, speed)
 	Debris:AddItem(a, 4)
 end
 
+-- the mining hit sound, at a slightly different pitch every time (0.98 - 1.02)
+local function mineSound(pos, vol)
+	local id = C.Sounds.Mine ~= "" and C.Sounds.Mine or C.Sounds.Click
+	if not id or id == "" then return end
+	local a = Instance.new("Attachment"); a.Parent = workspace.Terrain; a.WorldPosition = pos
+	local lo, hi = C.Sounds.MinePitch[1], C.Sounds.MinePitch[2]
+	local s = Instance.new("Sound"); s.SoundId = id; s.Volume = vol
+	s.PlaybackSpeed = (lo + math.random() * (hi - lo)) * (C.Sounds.Mine ~= "" and 1 or 0.6)
+	s.RollOffMinDistance, s.RollOffMaxDistance = 8, 140; s.Parent = a; s:Play()
+	Debris:AddItem(a, 5)
+end
+
 local function crystalColor(node)
 	local o = C.OreInfo[node:GetAttribute("Ore") or ""]
 	return o and o.Color or node.Color
@@ -130,8 +142,7 @@ local function hitEffects(node, dmg, mine)
 	local top = node.Position + Vector3.new(0, node.Size.Y * 0.35, 0)
 	burst(top, col, 12, 22, 0.35, false)
 	flash(node); shakeNode(node)
-	sfx(C.Sounds.Hit, top, 0.8, 0.95)
-	sfx(C.Sounds.Click, top, 0.35, 0.55)
+	mineSound(top, 0.8) -- (the old "boom" hit sound is gone)
 	if dmg then popNumber(top + Vector3.new(0, 1.5, 0), "-" .. dmg, Color3.fromRGB(255, 230, 140)) end
 	showBar(node)
 	if mine then camShake(0.25) end
@@ -141,8 +152,8 @@ local function breakEffects(node, mine)
 	if not node or not node.Parent then return end
 	local col = crystalColor(node)
 	burst(node.Position + Vector3.new(0, node.Size.Y * 0.3, 0), col, 45, 38, 0.6, true)
-	sfx(C.Sounds.Break, node.Position, 1, 1)
-	sfx(C.Sounds.Hit, node.Position, 1, 0.6)
+	sfx(C.Sounds.Break, node.Position, 0.8, 1)
+	mineSound(node.Position, 1)
 	if bars[node] then bars[node].gui.Enabled = false end
 	if mine then camShake(0.7) end
 end

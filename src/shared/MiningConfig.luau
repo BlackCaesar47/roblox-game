@@ -60,6 +60,9 @@ C.WelcomeCoins = 250
 -- Built-in Roblox sounds to start. Paste rbxassetid://... IDs for better ones.
 C.Sounds = {
 	Music = {}, -- e.g. {"rbxassetid://123456789", "rbxassetid://987654321"}
+	-- Nihal's mining sound: upload "Mining sound effect SFX" to Roblox, then paste its ID here, e.g. "rbxassetid://1234567890"
+	Mine = "",
+	MinePitch = {0.98, 1.02}, -- every hit picks a random pitch between these
 	Swing = "rbxasset://sounds/swordslash.wav",
 	Hit = "rbxasset://sounds/collide.wav",
 	Break = "rbxasset://sounds/glassbreak.wav",

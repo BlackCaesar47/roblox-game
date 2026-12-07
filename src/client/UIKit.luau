@@ -9,9 +9,12 @@ local R = RS:WaitForChild("MiningRemotes")
 local U = {}
 U.C = C
 U.R = R
+-- One clean look everywhere: a single dark background, slightly lighter cards, ONE warm accent color.
 U.Theme = {
-	Bg = Color3.fromRGB(24, 28, 40), Panel = Color3.fromRGB(32, 38, 54), Card = Color3.fromRGB(44, 51, 70), Accent = Color3.fromRGB(110, 200, 255),
-	Good = Color3.fromRGB(80, 190, 120), Bad = Color3.fromRGB(200, 80, 80), Gold = Color3.fromRGB(255, 215, 100), Text = Color3.new(1, 1, 1), Dim = Color3.fromRGB(170, 178, 200),
+	Bg = Color3.fromRGB(18, 20, 26), Panel = Color3.fromRGB(18, 20, 26), Card = Color3.fromRGB(28, 31, 39), CardHi = Color3.fromRGB(38, 42, 52),
+	Accent = Color3.fromRGB(255, 204, 102), OnAccent = Color3.fromRGB(32, 26, 14),
+	Good = Color3.fromRGB(255, 204, 102), Bad = Color3.fromRGB(235, 110, 110), Gold = Color3.fromRGB(255, 214, 120),
+	Text = Color3.fromRGB(242, 244, 248), Dim = Color3.fromRGB(150, 156, 172), Line = Color3.fromRGB(255, 255, 255),
 }
 
 function U.new(class, props, parent)
@@ -21,7 +24,7 @@ function U.new(class, props, parent)
 	return i
 end
 function U.corner(p, r) return U.new("UICorner", {CornerRadius = UDim.new(0, r or 8)}, p) end
-function U.stroke(p, color, t) return U.new("UIStroke", {Color = color or Color3.fromRGB(255, 255, 255), Transparency = t or 0.85, Thickness = 1.5}, p) end
+function U.stroke(p, color, t) return U.new("UIStroke", {Color = color or Color3.fromRGB(255, 255, 255), Transparency = t or 0.92, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, p) end
 function U.pad(p, n) return U.new("UIPadding", {PaddingTop = UDim.new(0, n), PaddingBottom = UDim.new(0, n), PaddingLeft = UDim.new(0, n), PaddingRight = UDim.new(0, n)}, p) end
 
 U.Gui = plr:WaitForChild("PlayerGui"):FindFirstChild("MinerHUD") or U.new("ScreenGui", {Name = "MinerHUD", ResetOnSpawn = false, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, plr.PlayerGui)
@@ -41,8 +44,8 @@ function U.click() U.sound(C.Sounds.Click, 0.35) end
 local toasts = U.new("Frame", {Size = UDim2.fromOffset(420, 260), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 64), BackgroundTransparency = 1}, U.Gui)
 U.new("UIListLayout", {HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 4)}, toasts)
 function U.toast(text, color)
-	local t = U.new("TextLabel", {Size = UDim2.fromOffset(400, 28), BackgroundColor3 = U.Theme.Bg, BackgroundTransparency = 0.25, Text = text, TextColor3 = color or U.Theme.Text,
-		Font = Enum.Font.GothamMedium, TextSize = 16, TextWrapped = true}, toasts); U.corner(t, 7)
+	local t = U.new("TextLabel", {Size = UDim2.fromOffset(400, 30), BackgroundColor3 = U.Theme.Bg, BackgroundTransparency = 0.1, Text = text, TextColor3 = color or U.Theme.Text,
+		Font = Enum.Font.GothamMedium, TextSize = 15, TextWrapped = true}, toasts); U.corner(t, 15)
 	task.delay(3, function()
 		TS:Create(t, TweenInfo.new(0.5), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
 		task.wait(0.5); t:Destroy()

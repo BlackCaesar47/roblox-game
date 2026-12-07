@@ -1,6 +1,6 @@
 -- LocalScript (StarterPlayerScripts.Client.Menus)
--- Inventory (with 3D ore/fragment models + favorites), Pickaxes, Collection book,
--- Merchant shop, Boat seller, Admin panel.
+-- Bag (3D ores + favorites), Pickaxes, Collection book, Merchant shop, Boat seller, Admin panel.
+-- Clean look: one dark background, lighter cards, one gold accent.
 local Players, RS = game:GetService("Players"), game:GetService("ReplicatedStorage")
 local plr = Players.LocalPlayer
 local U = require(script.Parent:WaitForChild("UIKit"))
@@ -9,48 +9,67 @@ local C, R, Th, new, corner = U.C, U.R, U.Theme, U.new, U.corner
 local Act = R:WaitForChild("Act")
 
 -- ===== The window =====
-local win = new("Frame", {Size = UDim2.fromOffset(700, 470), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Th.Panel, Visible = false}, U.Gui)
-corner(win, 14); U.stroke(win, Th.Accent, 0.6)
+local win = new("Frame", {Size = UDim2.fromOffset(780, 520), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Th.Bg, Visible = false}, U.Gui)
+corner(win, 18); U.stroke(win, Th.Line, 0.9)
 new("UISizeConstraint", {MaxSize = Vector2.new(9999, 9999)}, win)
-local title = new("TextLabel", {Size = UDim2.new(1, -60, 0, 44), Position = UDim2.fromOffset(16, 4), BackgroundTransparency = 1, Text = "", TextColor3 = Th.Text,
-	Font = Enum.Font.GothamBlack, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left}, win)
-local close = new("TextButton", {Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1, -42, 0, 8), Text = "✕", BackgroundColor3 = Th.Bad, TextColor3 = Th.Text, Font = Enum.Font.GothamBold, TextSize = 18}, win)
-corner(close, 8)
-local tabsBar = new("Frame", {Size = UDim2.new(1, -32, 0, 34), Position = UDim2.fromOffset(16, 50), BackgroundTransparency = 1}, win)
-new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6)}, tabsBar)
-local footer = new("Frame", {Size = UDim2.new(1, -32, 0, 40), Position = UDim2.new(0, 16, 1, -50), BackgroundTransparency = 1}, win)
-new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right}, footer)
-local body = new("ScrollingFrame", {Size = UDim2.new(1, -32, 1, -150), Position = UDim2.fromOffset(16, 92), BackgroundTransparency = 1, ScrollBarThickness = 6,
-	AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), BorderSizePixel = 0}, win)
+local title = new("TextLabel", {Size = UDim2.new(1, -200, 0, 40), Position = UDim2.fromOffset(24, 14), BackgroundTransparency = 1, Text = "", TextColor3 = Th.Text,
+	Font = Enum.Font.GothamBold, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left}, win)
+local coins = new("TextLabel", {Size = UDim2.fromOffset(160, 40), Position = UDim2.new(1, -220, 0, 14), BackgroundTransparency = 1, Text = "", TextColor3 = Th.Accent,
+	Font = Enum.Font.GothamBold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right}, win)
+local close = new("TextButton", {Size = UDim2.fromOffset(36, 36), Position = UDim2.new(1, -52, 0, 16), Text = "✕", BackgroundColor3 = Th.Card, TextColor3 = Th.Dim,
+	Font = Enum.Font.GothamBold, TextSize = 16, AutoButtonColor = true}, win)
+corner(close, 18)
+local tabsBar = new("Frame", {Size = UDim2.new(1, -48, 0, 36), Position = UDim2.fromOffset(24, 60), BackgroundTransparency = 1}, win)
+new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 22), SortOrder = Enum.SortOrder.LayoutOrder}, tabsBar)
+new("Frame", {Size = UDim2.new(1, -48, 0, 1), Position = UDim2.fromOffset(24, 97), BackgroundColor3 = Th.Line, BackgroundTransparency = 0.92, BorderSizePixel = 0}, win)
+local footer = new("Frame", {Size = UDim2.new(1, -48, 0, 40), Position = UDim2.new(0, 24, 1, -56), BackgroundTransparency = 1}, win)
+new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center}, footer)
+local body = new("ScrollingFrame", {Size = UDim2.new(1, -40, 1, -170), Position = UDim2.fromOffset(24, 110), BackgroundTransparency = 1, ScrollBarThickness = 4,
+	ScrollBarImageColor3 = Th.Dim, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), BorderSizePixel = 0}, win)
 
 local current, currentArg, currentTab = nil, nil, nil
 local renderers = {}
 local function clear(f) for _, c in f:GetChildren() do if c:IsA("GuiObject") then c:Destroy() end end end
-local function button(parent, text, color, w, onClick)
-	local b = new("TextButton", {Size = UDim2.fromOffset(w or 150, 34), BackgroundColor3 = color or Th.Good, Text = text, TextColor3 = Th.Text, Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = true}, parent)
-	corner(b, 8)
-	b.Activated:Connect(function() U.click(); onClick() end)
+
+-- buttons: "primary" (gold), "ghost" (outlined), "muted" (can't use right now)
+local function button(parent, text, kind, w, onClick)
+	local primary, ghost = kind == "primary", kind == "ghost"
+	local b = new("TextButton", {Size = UDim2.fromOffset(w or 150, 36), Text = text, Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = primary or ghost,
+		BackgroundColor3 = primary and Th.Accent or Th.CardHi, BackgroundTransparency = ghost and 1 or 0,
+		TextColor3 = primary and Th.OnAccent or (ghost and Th.Accent or Th.Dim)}, parent)
+	corner(b, 18)
+	if ghost then U.stroke(b, Th.Accent, 0.4) end
+	b.Activated:Connect(function() U.click(); if onClick then onClick() end end)
 	return b
 end
 local function act(action, arg)
 	local ok, msg = Act:InvokeServer(action, arg)
-	if msg then U.toast(msg, ok and Color3.fromRGB(150, 255, 170) or Color3.fromRGB(255, 130, 130)) end
+	if msg then U.toast(msg, ok and Th.Accent or Th.Bad) end
 	return ok
+end
+local function text(parent, props)
+	local defaults = {BackgroundTransparency = 1, TextColor3 = Th.Text, Font = Enum.Font.GothamMedium, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd}
+	for k, v in props do defaults[k] = v end
+	return new("TextLabel", defaults, parent)
 end
 local function render()
 	if not current or not U.Data then return end
-	for _, c in body:GetChildren() do c:Destroy() end -- also removes the old grid/list layout
+	for _, c in body:GetChildren() do c:Destroy() end
 	clear(footer)
-	title.Font = Enum.Font.GothamBlack
+	title.Font = Enum.Font.GothamBold
+	coins.Text = "$" .. C.Fmt(U.Data.Coins)
 	renderers[current](U.Data, currentArg)
 end
 local function setTabs(list)
 	clear(tabsBar)
 	if not table.find(list, currentTab) then currentTab = list[1] end
-	for _, name in list do
-		local b = new("TextButton", {Size = UDim2.fromOffset(130, 32), Text = name, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Th.Text,
-			BackgroundColor3 = name == currentTab and Th.Accent or Th.Card}, tabsBar); corner(b, 8)
-		b.Activated:Connect(function() U.click(); currentTab = name; setTabs(list); render() end)
+	for i, name in list do
+		local on = name == currentTab
+		local b = new("TextButton", {Size = UDim2.fromOffset(0, 36), AutomaticSize = Enum.AutomaticSize.X, Text = name, Font = Enum.Font.GothamBold, TextSize = 15,
+			TextColor3 = on and Th.Text or Th.Dim, BackgroundTransparency = 1, LayoutOrder = i}, tabsBar)
+		if on then new("Frame", {Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 1, -2), BackgroundColor3 = Th.Accent, BorderSizePixel = 0}, b) end
+		b.Activated:Connect(function() U.click(); currentTab = name; body.CanvasPosition = Vector2.zero; setTabs(list); render() end)
 	end
 end
 local function open(name, arg)
@@ -65,38 +84,39 @@ U.MenuEvent.Event:Connect(open)
 R:WaitForChild("OpenUI").OnClientEvent:Connect(function(name, arg) current = nil; open(name, arg) end)
 U.DataChanged.Event:Connect(function() if win.Visible then render() end end)
 
-local function grid(parent, cell)
-	new("UIGridLayout", {CellSize = cell or UDim2.fromOffset(120, 140), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder}, parent)
+local function grid(cellW, cellH)
+	new("UIGridLayout", {CellSize = UDim2.fromOffset(cellW, cellH), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder}, body)
+	U.pad(body, 2)
 end
-local function list(parent) new("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, parent) end
-local function emptyNote(text) new("TextLabel", {Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1, Text = text, TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 16, TextWrapped = true}, body) end
+local function list() new("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, body); U.pad(body, 2) end
+local function emptyNote(msg) text(body, {Size = UDim2.new(1, 0, 0, 80), Text = msg, TextColor3 = Th.Dim, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = true}) end
+local function card(order, size)
+	local f = new("Frame", {BackgroundColor3 = Th.Card, LayoutOrder = order, Size = size or UDim2.new()}, body); corner(f, 14)
+	return f
+end
+local function rarityText(o) return o and o.Rarity or "", o and o.RarityColor or Th.Dim end
 
--- An item tile: 3D model, name, count, rarity color, favorite star
-local function itemTile(parent, key, count, order)
+-- ===== ITEM TILE (bag) =====
+local function itemTile(key, count, order)
 	local kind, name, mut = C.ParseKey(key)
 	local o = C.OreInfo[name]
 	local fav = U.Data.Favs[key]
-	local t = new("Frame", {BackgroundColor3 = Th.Card, LayoutOrder = order}, parent); corner(t, 10)
-	U.stroke(t, o and o.RarityColor or Th.Dim, 0.2)
-	local pic = new("Frame", {Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1}, t)
+	local t = card(order)
+	if fav then U.stroke(t, Th.Accent, 0.3) end
+	local pic = new("Frame", {Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1}, t)
 	U.viewport(pic, Models.Ore(name, kind, mut), false)
-	new("TextLabel", {Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 74), BackgroundTransparency = 1, Text = C.ItemName(key), TextColor3 = Th.Text,
-		Font = Enum.Font.GothamBold, TextSize = 12, TextWrapped = true}, t)
-	new("TextLabel", {Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 104), BackgroundTransparency = 1, Text = (o and o.Rarity or "") .. "  x" .. C.Fmt(count),
-		TextColor3 = o and o.RarityColor or Th.Dim, Font = Enum.Font.GothamBold, TextSize = 12}, t)
-	new("TextLabel", {Size = UDim2.new(1, -8, 0, 14), Position = UDim2.fromOffset(4, 120), BackgroundTransparency = 1, Text = "$" .. C.Short(C.ItemValue(key)) .. " each",
-		TextColor3 = Th.Gold, Font = Enum.Font.Gotham, TextSize = 11}, t)
+	text(t, {Size = UDim2.new(1, -16, 0, 18), Position = UDim2.fromOffset(10, 88), Text = C.ItemName(key), Font = Enum.Font.GothamBold})
+	local r, rc = rarityText(o)
+	text(t, {Size = UDim2.new(1, -16, 0, 16), Position = UDim2.fromOffset(10, 108), Text = r .. "  ·  x" .. C.Fmt(count), TextColor3 = rc, TextSize = 12})
+	text(t, {Size = UDim2.new(1, -16, 0, 16), Position = UDim2.fromOffset(10, 126), Text = "$" .. C.Short(C.ItemValue(key)) .. " each", TextColor3 = Th.Dim, TextSize = 12})
 	if mut then
-		new("TextLabel", {Size = UDim2.fromOffset(46, 18), Position = UDim2.fromOffset(4, 4), BackgroundColor3 = C.Mutations[mut].Color, Text = C.Mutations[mut].Mult .. "x",
-			TextColor3 = Color3.new(0, 0, 0), Font = Enum.Font.GothamBlack, TextSize = 12}, t)
+		new("TextLabel", {Size = UDim2.fromOffset(40, 20), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = C.Mutations[mut].Color, Text = C.Mutations[mut].Mult .. "x",
+			TextColor3 = Color3.new(0, 0, 0), Font = Enum.Font.GothamBold, TextSize = 12}, t).Parent = t
 	end
-	local star = new("TextButton", {Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -32, 0, 4), BackgroundColor3 = fav and Th.Gold or Th.Bg, BackgroundTransparency = fav and 0 or 0.3,
-		Text = fav and "★" or "☆", TextColor3 = fav and Color3.new(0, 0, 0) or Th.Text, Font = Enum.Font.GothamBold, TextSize = 18}, t)
-	corner(star, 14)
+	local star = new("TextButton", {Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -34, 0, 6), BackgroundTransparency = 1, Text = fav and "★" or "☆",
+		TextColor3 = fav and Th.Accent or Th.Dim, Font = Enum.Font.GothamBold, TextSize = 20}, t)
 	star.Activated:Connect(function() U.click(); act("Favorite", key) end)
-	t.InputBegan:Connect(function(input) -- right-click the tile to favorite too
-		if input.UserInputType == Enum.UserInputType.MouseButton2 then U.click(); act("Favorite", key) end
-	end)
+	t.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton2 then U.click(); act("Favorite", key) end end)
 	return t
 end
 local function sortedKeys(items, kind)
@@ -112,161 +132,161 @@ local function sortedKeys(items, kind)
 	return keys
 end
 
--- ===== INVENTORY =====
+-- ===== BAG =====
 renderers.Inventory = function(d)
-	title.Text = "🎒 Inventory  ·  right-click to ⭐"
+	title.Text = "Bag"
 	setTabs({"Ores", "Fragments"})
 	local kind = currentTab == "Ores" and "ore" or "frag"
 	local keys = sortedKeys(d.Items, kind)
-	grid(body)
+	if #keys == 0 then list(); emptyNote(kind == "ore" and "No ores yet. Go hit some rocks!" or "No fragments yet. Get Fragment Finder at a merchant.") return end
+	grid(128, 150)
 	local total = 0
-	for i, key in keys do itemTile(body, key, d.Items[key], i); total += C.ItemValue(key) * d.Items[key] end
-	if #keys == 0 then body:FindFirstChildOfClass("UIGridLayout"):Destroy(); emptyNote(kind == "ore" and "No ores yet. Go hit some rocks!" or "No fragments yet. Get the Fragment Finder enchant at a merchant.") end
-	new("TextLabel", {Size = UDim2.fromOffset(420, 34), BackgroundTransparency = 1, Text = "⭐ = kept when you Sell All   ·   Worth: $" .. C.Fmt(total), TextColor3 = Th.Dim,
-		Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right}, footer)
+	for i, key in keys do itemTile(key, d.Items[key], i); total += C.ItemValue(key) * d.Items[key] end
+	text(footer, {Size = UDim2.fromOffset(520, 36), Text = "Right-click or ☆ to favorite · favorites are never sold   ·   worth $" .. C.Fmt(total),
+		TextColor3 = Th.Dim, TextXAlignment = Enum.TextXAlignment.Right})
 end
 
--- ===== PICKAXES (separate from the normal inventory) =====
+-- ===== PICKAXE CARD (used by the Pickaxes menu and the shop) =====
+local function pickaxeCard(d, i, p, inShop)
+	local owned, equipped = d.Pickaxes[tostring(i)], i == d.Pickaxe
+	local t = card(i)
+	if equipped then U.stroke(t, Th.Accent, 0) end
+	local pic = new("Frame", {Size = UDim2.new(1, 0, 0, 128), BackgroundTransparency = 1}, t)
+	U.viewport(pic, Models.Pickaxe(p), equipped)
+	text(t, {Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(12, 130), Text = p.Name, Font = Enum.Font.GothamBold, TextSize = 15})
+	text(t, {Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(12, 152), Text = ("⚔ %d    🍀 x%.1f    ⛏ x%.1f"):format(p.Power, p.Luck, p.Yield), TextColor3 = Th.Dim, TextSize = 12})
+	local canLevel = d.Level >= p.Level
+	text(t, {Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(12, 170),
+		Text = owned and "Owned" or (("Level %d  ·  $%s"):format(p.Level, C.Fmt(p.Price))), TextColor3 = owned and Th.Accent or (canLevel and Th.Dim or Th.Bad), TextSize = 12})
+	local holder = new("Frame", {Size = UDim2.new(1, -24, 0, 36), Position = UDim2.new(0, 12, 1, -46), BackgroundTransparency = 1}, t)
+	local w = 166
+	if equipped then button(holder, "Equipped", "ghost", w)
+	elseif owned then button(holder, "Equip", "primary", w, function() act("EquipPickaxe", i) end)
+	elseif inShop then
+		local ok = canLevel and d.Coins >= p.Price
+		button(holder, canLevel and ("Buy  $" .. C.Short(p.Price)) or ("Needs Lv " .. p.Level), ok and "primary" or "muted", w, function() act("BuyPickaxe", i) end)
+	else button(holder, "Buy at a merchant", "muted", w) end
+end
+
+-- ===== PICKAXES =====
 renderers.Pickaxes = function(d)
-	title.Text = "⛏ Pickaxes"
-	setTabs({"My Pickaxes"})
-	list(body)
-	for i, p in C.Pickaxes do
-		local owned = d.Pickaxes[tostring(i)]
-		local row = new("Frame", {Size = UDim2.new(1, -10, 0, 96), BackgroundColor3 = Th.Card, LayoutOrder = i}, body); corner(row, 10)
-		if i == d.Pickaxe then U.stroke(row, Th.Gold, 0) end
-		local pic = new("Frame", {Size = UDim2.fromOffset(96, 96), BackgroundTransparency = 1}, row)
-		U.viewport(pic, Models.Pickaxe(p), i == d.Pickaxe)
-		new("TextLabel", {Size = UDim2.new(1, -280, 0, 28), Position = UDim2.fromOffset(104, 8), BackgroundTransparency = 1, Text = p.Name, TextColor3 = owned and Th.Text or Th.Dim,
-			Font = Enum.Font.GothamBlack, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left}, row)
-		new("TextLabel", {Size = UDim2.new(1, -280, 0, 44), Position = UDim2.fromOffset(104, 38), BackgroundTransparency = 1, TextWrapped = true,
-			Text = ("Damage %d  ·  Luck x%.1f  ·  %.1f ores per rock\nNeeds level %d  ·  $%s"):format(p.Power, p.Luck, p.Yield, p.Level, C.Fmt(p.Price)),
-			TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, row)
-		local holder = new("Frame", {Size = UDim2.fromOffset(150, 34), Position = UDim2.new(1, -162, 0.5, -17), BackgroundTransparency = 1}, row)
-		if i == d.Pickaxe then
-			button(holder, "Equipped", Th.Gold, 150, function() end).TextColor3 = Color3.new(0, 0, 0)
-		elseif owned then
-			button(holder, "Equip", Th.Good, 150, function() act("EquipPickaxe", i) end)
-		else
-			new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "Buy at a merchant", TextColor3 = Th.Dim, Font = Enum.Font.GothamBold, TextSize = 13}, holder)
-		end
-	end
+	title.Text = "Pickaxes"
+	setTabs({"All pickaxes"})
+	grid(190, 262)
+	for i, p in C.Pickaxes do pickaxeCard(d, i, p, false) end
 end
 
--- ===== COLLECTION BOOK =====
+-- ===== COLLECTION =====
 renderers.Collection = function(d)
-	title.Text = "📖 Collection"
+	title.Text = "Collection"
 	local names = {}
 	for _, isl in C.Islands do if #isl.Ores > 0 then table.insert(names, isl.Name) end end
 	setTabs(names)
 	local idx; for i, isl in C.Islands do if isl.Name == currentTab then idx = i end end
 	local isl = C.Islands[idx]
-	grid(body, UDim2.fromOffset(200, 120))
+	grid(236, 112)
 	local done, total = 0, 0
 	for k, o in isl.Ores do
 		local hasOre, hasFrag = d.Found[C.ItemKey("ore", o.Name)], d.Found[C.ItemKey("frag", o.Name)]
 		total += 2; done += (hasOre and 1 or 0) + (hasFrag and 1 or 0)
-		local t = new("Frame", {BackgroundColor3 = Th.Card, LayoutOrder = k}, body); corner(t, 10); U.stroke(t, o.RarityColor, 0.3)
-		local pic = new("Frame", {Size = UDim2.fromOffset(84, 84), Position = UDim2.fromOffset(4, 18), BackgroundTransparency = 1}, t)
+		local t = card(k)
+		local pic = new("Frame", {Size = UDim2.fromOffset(92, 92), Position = UDim2.fromOffset(8, 10), BackgroundTransparency = 1}, t)
 		if hasOre then U.viewport(pic, Models.Ore(o.Name, "ore"), false)
-		else new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "?", TextColor3 = Th.Dim, Font = Enum.Font.GothamBlack, TextSize = 40}, pic) end
-		new("TextLabel", {Size = UDim2.new(1, -96, 0, 22), Position = UDim2.fromOffset(92, 14), BackgroundTransparency = 1, Text = hasOre and o.Name or "???", TextColor3 = Th.Text,
-			Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left}, t)
-		new("TextLabel", {Size = UDim2.new(1, -96, 0, 18), Position = UDim2.fromOffset(92, 38), BackgroundTransparency = 1, Text = o.Rarity, TextColor3 = o.RarityColor,
-			Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left}, t)
-		new("TextLabel", {Size = UDim2.new(1, -96, 0, 40), Position = UDim2.fromOffset(92, 60), BackgroundTransparency = 1, TextWrapped = true,
-			Text = (hasOre and "✅" or "⬜") .. " Ore\n" .. (hasFrag and "✅" or "⬜") .. " Fragment", TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 13,
-			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, t)
+		else text(pic, {Size = UDim2.fromScale(1, 1), Text = "?", TextColor3 = Th.Dim, Font = Enum.Font.GothamBold, TextSize = 36, TextXAlignment = Enum.TextXAlignment.Center}) end
+		text(t, {Size = UDim2.new(1, -112, 0, 20), Position = UDim2.fromOffset(106, 16), Text = hasOre and o.Name or "???", Font = Enum.Font.GothamBold, TextSize = 15})
+		text(t, {Size = UDim2.new(1, -112, 0, 16), Position = UDim2.fromOffset(106, 38), Text = o.Rarity, TextColor3 = o.RarityColor, TextSize = 12})
+		text(t, {Size = UDim2.new(1, -112, 0, 16), Position = UDim2.fromOffset(106, 62), Text = (hasOre and "●" or "○") .. "  Ore", TextColor3 = hasOre and Th.Accent or Th.Dim, TextSize = 12})
+		text(t, {Size = UDim2.new(1, -112, 0, 16), Position = UDim2.fromOffset(106, 80), Text = (hasFrag and "●" or "○") .. "  Fragment", TextColor3 = hasFrag and Th.Accent or Th.Dim, TextSize = 12})
 	end
-	local claimed = d.Relics[tostring(idx)]
-	new("TextLabel", {Size = UDim2.fromOffset(380, 34), BackgroundTransparency = 1, Text = ("%d / %d found  ·  Reward: %s (+10%% luck, $%s)"):format(done, total, isl.Relic, C.Fmt(C.RelicCoins(idx))),
-		TextColor3 = Th.Dim, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = true}, footer)
-	if claimed then button(footer, "🏆 Claimed", Th.Gold, 150, function() end).TextColor3 = Color3.new(0, 0, 0)
-	else button(footer, "Claim Relic", done == total and Th.Good or Th.Card, 150, function() act("ClaimRelic", idx) end) end
+	text(footer, {Size = UDim2.fromOffset(440, 36), Text = ("%d / %d found  ·  reward: %s, +10%% luck, $%s"):format(done, total, isl.Relic, C.Fmt(C.RelicCoins(idx))),
+		TextColor3 = Th.Dim, TextXAlignment = Enum.TextXAlignment.Right})
+	if d.Relics[tostring(idx)] then button(footer, "Claimed", "ghost", 150)
+	else button(footer, "Claim relic", done == total and "primary" or "muted", 150, function() act("ClaimRelic", idx) end) end
 end
 
 -- ===== MERCHANT SHOP =====
+local function enchantRow(d, k, key)
+	local e = C.Enchants[key]; local lvl = d.Ench[key]
+	local row = card(k, UDim2.new(1, -8, 0, 78))
+	text(row, {Size = UDim2.new(1, -220, 0, 22), Position = UDim2.fromOffset(18, 12), Text = e.Display, Font = Enum.Font.GothamBold, TextSize = 16})
+	text(row, {Size = UDim2.new(1, -220, 0, 16), Position = UDim2.fromOffset(18, 34), Text = e.Desc, TextColor3 = Th.Dim, TextSize = 12})
+	local pips = new("Frame", {Size = UDim2.fromOffset(e.Max * 14, 10), Position = UDim2.fromOffset(18, 56), BackgroundTransparency = 1}, row)
+	new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4)}, pips)
+	for n = 1, e.Max do local pip = new("Frame", {Size = UDim2.fromOffset(10, 10), BackgroundColor3 = n <= lvl and Th.Accent or Th.CardHi, BorderSizePixel = 0}, pips); corner(pip, 5) end
+	local h = new("Frame", {Size = UDim2.fromOffset(170, 36), Position = UDim2.new(1, -188, 0.5, -18), BackgroundTransparency = 1}, row)
+	if lvl >= e.Max then button(h, "Maxed", "ghost", 170)
+	else local cost = C.EnchantCost(key, lvl); button(h, "Upgrade  $" .. C.Short(cost), d.Coins >= cost and "primary" or "muted", 170, function() act("Enchant", key) end) end
+end
 renderers.Shop = function(d, islandIdx)
 	local isl = C.Islands[islandIdx or 1]
 	local wizard = isl and isl.Special == "wizard"
-	title.Text = wizard and "🔮 The Wizard" or ("⛏ " .. (isl and isl.Name or "") .. " Merchant")
+	title.Text = wizard and "The Wizard" or ((isl and isl.Name or "") .. " Merchant")
 	if isl and isl.Look then title.Font = isl.Look.Font end -- each island's shop uses that island's font
 	setTabs(wizard and {"Enchants"} or {"Sell", "Pickaxes", "Enchants"})
-	list(body)
 	if currentTab == "Sell" then
+		list()
 		local ov, fv = 0, 0
 		for key, n in d.Items do
 			if not d.Favs[key] then
 				if C.ParseKey(key) == "ore" then ov += C.ItemValue(key) * n else fv += C.ItemValue(key) * n end
 			end
 		end
-		local function row(text, sub, order)
-			local f = new("Frame", {Size = UDim2.new(1, -10, 0, 56), BackgroundColor3 = Th.Card, LayoutOrder = order}, body); corner(f, 10)
-			new("TextLabel", {Size = UDim2.new(1, -190, 0, 24), Position = UDim2.fromOffset(12, 6), BackgroundTransparency = 1, Text = text, TextColor3 = Th.Text, Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left}, f)
-			new("TextLabel", {Size = UDim2.new(1, -190, 0, 18), Position = UDim2.fromOffset(12, 30), BackgroundTransparency = 1, Text = sub, TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left}, f)
-			return new("Frame", {Size = UDim2.fromOffset(160, 34), Position = UDim2.new(1, -170, 0.5, -17), BackgroundTransparency = 1}, f)
+		local top = new("Frame", {Size = UDim2.new(1, -8, 0, 92), BackgroundTransparency = 1, LayoutOrder = 0}, body)
+		new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 12)}, top)
+		local function bigSell(label, value, what)
+			local f = new("Frame", {Size = UDim2.new(0.5, -6, 1, 0), BackgroundColor3 = Th.Card}, top); corner(f, 14)
+			text(f, {Size = UDim2.new(1, -24, 0, 18), Position = UDim2.fromOffset(16, 12), Text = label, TextColor3 = Th.Dim})
+			text(f, {Size = UDim2.new(1, -24, 0, 28), Position = UDim2.fromOffset(16, 32), Text = "$" .. C.Fmt(value), Font = Enum.Font.GothamBold, TextSize = 22})
+			local h = new("Frame", {Size = UDim2.fromOffset(120, 36), Position = UDim2.new(1, -136, 0.5, -18), BackgroundTransparency = 1}, f)
+			button(h, "Sell all", value > 0 and "primary" or "muted", 120, function() act("SellAll", what) end)
 		end
-		button(row("Sell all ores", "Your ⭐ favorites are kept", 1), "$" .. C.Fmt(ov), ov > 0 and Th.Good or Th.Card, 160, function() act("SellAll", "ore") end)
-		button(row("Sell all fragments", "Fragments are worth 10% of the ore", 2), "$" .. C.Fmt(fv), fv > 0 and Th.Good or Th.Card, 160, function() act("SellAll", "frag") end)
-		local order = 3
+		bigSell("All ores (favorites kept)", ov, "ore")
+		bigSell("All fragments (favorites kept)", fv, "frag")
+		local order = 1
 		for _, kind in {"ore", "frag"} do
 			for _, key in sortedKeys(d.Items, kind) do
 				local n = d.Items[key]
-				local _, name = C.ParseKey(key); local o = C.OreInfo[name]
-				local h = row((d.Favs[key] and "⭐ " or "") .. C.ItemName(key) .. "  x" .. C.Fmt(n), (o and o.Rarity or "") .. " · $" .. C.Fmt(C.ItemValue(key)) .. " each", order)
-				button(h, "Sell $" .. C.Short(C.ItemValue(key) * n), Th.Accent, 160, function() act("SellItem", key) end)
+				local _, name, mut = C.ParseKey(key); local o = C.OreInfo[name]
+				local row = card(order, UDim2.new(1, -8, 0, 56))
+				local pic = new("Frame", {Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(6, 2), BackgroundTransparency = 1}, row)
+				U.viewport(pic, Models.Ore(name, kind, mut), false)
+				text(row, {Size = UDim2.new(1, -260, 0, 20), Position = UDim2.fromOffset(66, 8), Text = (d.Favs[key] and "★ " or "") .. C.ItemName(key) .. "  x" .. C.Fmt(n), Font = Enum.Font.GothamBold, TextSize = 14})
+				local r, rc = rarityText(o)
+				text(row, {Size = UDim2.new(1, -260, 0, 16), Position = UDim2.fromOffset(66, 30), Text = r .. "  ·  $" .. C.Fmt(C.ItemValue(key)) .. " each", TextColor3 = rc, TextSize = 12})
+				local h = new("Frame", {Size = UDim2.fromOffset(150, 36), Position = UDim2.new(1, -164, 0.5, -18), BackgroundTransparency = 1}, row)
+				button(h, "Sell  $" .. C.Short(C.ItemValue(key) * n), "ghost", 150, function() act("SellItem", key) end)
 				order += 1
 			end
 		end
 	elseif currentTab == "Pickaxes" then
-		for i, p in C.Pickaxes do
-			local owned = d.Pickaxes[tostring(i)]
-			local row = new("Frame", {Size = UDim2.new(1, -10, 0, 86), BackgroundColor3 = Th.Card, LayoutOrder = i}, body); corner(row, 10)
-			local pic = new("Frame", {Size = UDim2.fromOffset(86, 86), BackgroundTransparency = 1}, row)
-			U.viewport(pic, Models.Pickaxe(p), false)
-			new("TextLabel", {Size = UDim2.new(1, -280, 0, 26), Position = UDim2.fromOffset(94, 8), BackgroundTransparency = 1, Text = p.Name, TextColor3 = Th.Text, Font = Enum.Font.GothamBlack, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left}, row)
-			new("TextLabel", {Size = UDim2.new(1, -280, 0, 40), Position = UDim2.fromOffset(94, 36), BackgroundTransparency = 1, TextWrapped = true,
-				Text = ("Damage %d · Luck x%.1f · %.1f ores/rock\nNeeds level %d"):format(p.Power, p.Luck, p.Yield, p.Level), TextColor3 = d.Level >= p.Level and Th.Dim or Th.Bad,
-				Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, row)
-			local h = new("Frame", {Size = UDim2.fromOffset(160, 34), Position = UDim2.new(1, -170, 0.5, -17), BackgroundTransparency = 1}, row)
-			if owned then button(h, "Owned", Th.Card, 160, function() act("EquipPickaxe", i) end)
-			else button(h, "$" .. C.Fmt(p.Price), (d.Coins >= p.Price and d.Level >= p.Level) and Th.Good or Th.Card, 160, function() act("BuyPickaxe", i) end) end
-		end
+		grid(190, 262)
+		for i, p in C.Pickaxes do pickaxeCard(d, i, p, true) end
 	else
-		for k, key in C.EnchantOrder do
-			local e = C.Enchants[key]; local lvl = d.Ench[key]
-			local row = new("Frame", {Size = UDim2.new(1, -10, 0, 70), BackgroundColor3 = Th.Card, LayoutOrder = k}, body); corner(row, 10); U.stroke(row, e.Color, 0.4)
-			new("TextLabel", {Size = UDim2.new(1, -190, 0, 26), Position = UDim2.fromOffset(12, 8), BackgroundTransparency = 1, Text = ("%s  (Lv %d / %d)"):format(e.Display, lvl, e.Max),
-				TextColor3 = e.Color, Font = Enum.Font.GothamBlack, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left}, row)
-			new("TextLabel", {Size = UDim2.new(1, -190, 0, 20), Position = UDim2.fromOffset(12, 38), BackgroundTransparency = 1, Text = e.Desc, TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left}, row)
-			local h = new("Frame", {Size = UDim2.fromOffset(160, 34), Position = UDim2.new(1, -170, 0.5, -17), BackgroundTransparency = 1}, row)
-			if lvl >= e.Max then button(h, "MAX", Th.Gold, 160, function() end).TextColor3 = Color3.new(0, 0, 0)
-			else local cost = C.EnchantCost(key, lvl); button(h, "$" .. C.Fmt(cost), d.Coins >= cost and Th.Good or Th.Card, 160, function() act("Enchant", key) end) end
-		end
+		list()
+		for k, key in C.EnchantOrder do enchantRow(d, k, key) end
 	end
 end
 
 -- ===== BOAT SELLER =====
 renderers.Boats = function(d)
-	title.Text = "⛵ Boat Seller"
+	title.Text = "Boat Seller"
 	setTabs({"Boats"})
-	list(body)
+	grid(236, 250)
 	for i, b in C.Boats do
-		local owned = d.Boats[tostring(i)]
-		local row = new("Frame", {Size = UDim2.new(1, -10, 0, 100), BackgroundColor3 = Th.Card, LayoutOrder = i}, body); corner(row, 10)
-		if i == d.Boat then U.stroke(row, Th.Gold, 0) end
-		local pic = new("Frame", {Size = UDim2.fromOffset(140, 100), BackgroundTransparency = 1}, row)
-		U.viewport(pic, Models.Boat(b.Style, CFrame.new()), i == d.Boat)
-		new("TextLabel", {Size = UDim2.new(1, -330, 0, 26), Position = UDim2.fromOffset(148, 10), BackgroundTransparency = 1, Text = b.Name, TextColor3 = Th.Text, Font = Enum.Font.GothamBlack, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left}, row)
-		new("TextLabel", {Size = UDim2.new(1, -330, 0, 44), Position = UDim2.fromOffset(148, 40), BackgroundTransparency = 1, TextWrapped = true, Text = b.Desc .. "\nSpeed " .. b.Speed,
-			TextColor3 = Th.Dim, Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top}, row)
-		local h = new("Frame", {Size = UDim2.fromOffset(160, 34), Position = UDim2.new(1, -170, 0.5, -17), BackgroundTransparency = 1}, row)
-		if i == d.Boat then button(h, "Selected", Th.Gold, 160, function() end).TextColor3 = Color3.new(0, 0, 0)
-		elseif owned then button(h, "Select", Th.Good, 160, function() act("EquipBoat", i) end)
-		else button(h, "$" .. C.Fmt(b.Price), d.Coins >= b.Price and Th.Good or Th.Card, 160, function() act("BuyBoat", i) end) end
+		local owned, sel = d.Boats[tostring(i)], i == d.Boat
+		local t = card(i)
+		if sel then U.stroke(t, Th.Accent, 0) end
+		local pic = new("Frame", {Size = UDim2.new(1, 0, 0, 120), BackgroundTransparency = 1}, t)
+		U.viewport(pic, Models.Boat(b.Style, CFrame.new()), sel)
+		text(t, {Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(14, 124), Text = b.Name, Font = Enum.Font.GothamBold, TextSize = 15})
+		text(t, {Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(14, 146), Text = b.Desc, TextColor3 = Th.Dim, TextSize = 12})
+		text(t, {Size = UDim2.new(1, -24, 0, 16), Position = UDim2.fromOffset(14, 164), Text = "Speed " .. b.Speed .. (owned and "  ·  Owned" or ("  ·  $" .. C.Fmt(b.Price))), TextColor3 = owned and Th.Accent or Th.Dim, TextSize = 12})
+		local h = new("Frame", {Size = UDim2.new(1, -28, 0, 36), Position = UDim2.new(0, 14, 1, -48), BackgroundTransparency = 1}, t)
+		if sel then button(h, "Selected", "ghost", 208)
+		elseif owned then button(h, "Select", "primary", 208, function() act("EquipBoat", i) end)
+		else button(h, "Buy  $" .. C.Short(b.Price), d.Coins >= b.Price and "primary" or "muted", 208, function() act("BuyBoat", i) end) end
 	end
-	new("TextLabel", {Size = UDim2.fromOffset(500, 34), BackgroundTransparency = 1, Text = "Spawn your selected boat at any dock (⚓ sign)", TextColor3 = Th.Dim,
-		Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right}, footer)
+	text(footer, {Size = UDim2.fromOffset(500, 36), Text = "Spawn your selected boat at any dock (⚓)", TextColor3 = Th.Dim, TextXAlignment = Enum.TextXAlignment.Right})
 end
 
 -- ===== ADMIN (only shows for admins; the server checks again) =====
@@ -279,7 +299,7 @@ renderers.Admin = function()
 		BackgroundColor3 = Th.Card, ClearTextOnFocus = false, LayoutOrder = 0}, body); corner(box, 8)
 	local order = 1
 	local function cmd(text, c, a, b)
-		local btn = button(body, text, Th.Accent, 300, function()
+		local btn = button(body, text, "ghost", 300, function()
 			local ok, msg = Admin:InvokeServer(c, type(a) == "function" and a() or a, type(b) == "function" and b() or b)
 			U.toast(msg or "?", ok and Color3.fromRGB(150, 255, 170) or Color3.fromRGB(255, 130, 130))
 		end)
@@ -297,7 +317,7 @@ end
 local function adminButton()
 	if not plr:GetAttribute("IsAdmin") or U.Gui:FindFirstChild("AdminButton") then return end
 	local b = new("TextButton", {Name = "AdminButton", Size = UDim2.fromOffset(64, 30), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, -140), Text = "🛠 Admin",
-		BackgroundColor3 = Color3.fromRGB(150, 60, 60), TextColor3 = Th.Text, Font = Enum.Font.GothamBold, TextSize = 11}, U.Gui)
+		BackgroundColor3 = Th.Bg, TextColor3 = Th.Dim, Font = Enum.Font.GothamBold, TextSize = 11}, U.Gui)
 	corner(b, 8)
 	b.Activated:Connect(function() U.click(); open("Admin") end)
 end

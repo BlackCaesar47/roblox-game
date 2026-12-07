@@ -59,10 +59,17 @@ local function giveTool(plr)
 	local torso = char:FindFirstChild("Torso")
 	if torso then
 		local back = Models.Pickaxe(pick); back.Name = "BackPickaxe"
-		Models.WeldAll(back)
-		for _, p in back:GetDescendants() do if p:IsA("BasePart") then p.CanQuery, p.CanTouch = false, false; p:SetAttribute("T0", p.Transparency) end end
-		local w = Instance.new("Weld"); w.Part0, w.Part1 = torso, back.PrimaryPart
-		w.C0 = CFrame.new(0, 0, 0.85) * CFrame.Angles(0, 0, math.rad(-35)); w.Parent = back.PrimaryPart
+		-- Put it exactly on the upper back first (diagonal, head up over the shoulder), THEN weld every part to the torso.
+		-- (The old version used one Weld that could slip, leaving the pickaxe under the player and through the floor.)
+		back:PivotTo(torso.CFrame * CFrame.new(0, 0.35, 0.78) * CFrame.Angles(0, 0, math.rad(-40)))
+		for _, p in back:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, false, true
+				p:SetAttribute("T0", p.Transparency)
+				for _, old in p:GetChildren() do if old:IsA("WeldConstraint") then old:Destroy() end end
+				local w = Instance.new("WeldConstraint"); w.Part0, w.Part1 = torso, p; w.Parent = p
+			end
+		end
 		back.Parent = char
 		local function show(on)
 			for _, p in back:GetDescendants() do
