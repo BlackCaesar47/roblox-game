@@ -50,7 +50,9 @@ function M.Build()
 		return pp
 	end
 	local function cyl(parent, name, diam, h, pos, color, mat)
-		return P(name, V3(h, diam, diam), CF(pos) * CFrame.Angles(0, 0, math.pi / 2), color, mat, parent)
+		local p = P(name, V3(h, diam, diam), CF(pos) * CFrame.Angles(0, 0, math.pi / 2), color, mat, parent)
+		p.Shape = Enum.PartType.Cylinder -- round (lighthouse, ponds, lava pools, discs)
+		return p
 	end
 
 	-- ===== Lighting (golden-hour look; EnvironmentServer moves the clock) =====
@@ -323,9 +325,19 @@ function M.Build()
 			local a = k / 5 * math.pi * 2
 			lowRock(f, at + V3(math.cos(a) * 14, 0, math.sin(a) * 14), rng:NextNumber(14, 22), rgb(128, 124, 118), Mat.Slate)
 		end
+		-- round striped tower that gets thinner, a balcony, a glass lamp room and a red roof
 		local b = at + V3(0, 1, 0)
-		for k = 0, 5 do cyl(f, "Lighthouse", 14 - k, 8, b + V3(0, 4 + k * 8, 0), k % 2 == 0 and rgb(240, 240, 240) or rgb(210, 60, 60), Mat.SmoothPlastic) end
-		local lamp = P("Lamp", V3(6, 6, 6), CF(b + V3(0, 54, 0)), rgb(255, 230, 150), Mat.Neon, f); lamp.Shape = Enum.PartType.Ball; glow(lamp, rgb(255, 230, 150), 60, 3)
+		local lh = Instance.new("Model"); lh.Name = "Lighthouse"; lh.Parent = f
+		cyl(lh, "Base", 20, 3, b + V3(0, 1.5, 0), rgb(120, 116, 110), Mat.Cobblestone)
+		for k = 0, 5 do cyl(lh, "Stripe", 15 - k * 1.1, 7.2, b + V3(0, 6.6 + k * 7, 0), k % 2 == 0 and rgb(245, 245, 245) or rgb(205, 45, 45), Mat.SmoothPlastic) end
+		local top = b + V3(0, 6.6 + 5 * 7 + 3.6, 0)
+		cyl(lh, "Balcony", 14, 1, top + V3(0, 0.5, 0), rgb(60, 60, 66), Mat.Metal)
+		for k = 0, 11 do local a = k / 12 * math.pi * 2; P("Rail", V3(0.4, 2.6, 0.4), CF(top + V3(math.cos(a) * 6.6, 2.3, math.sin(a) * 6.6)), rgb(60, 60, 66), Mat.Metal, lh) end
+		cyl(lh, "RailTop", 13.6, 0.4, top + V3(0, 3.6, 0), rgb(60, 60, 66), Mat.Metal).Transparency = 0
+		local glass = cyl(lh, "LampRoom", 8, 6, top + V3(0, 4, 0), rgb(200, 235, 255), Mat.Glass); glass.Transparency = 0.5
+		local lamp = P("Lamp", V3(3.5, 3.5, 3.5), CF(top + V3(0, 4, 0)), rgb(255, 235, 160), Mat.Neon, lh); lamp.Shape = Enum.PartType.Ball; glow(lamp, rgb(255, 230, 150), 70, 3)
+		cone(lh, top + V3(0, 7, 0), 5.2, 5, 10, rgb(200, 40, 40), Mat.SmoothPlastic, 0)
+		local ball = P("Tip", V3(1.2, 1.2, 1.2), CF(top + V3(0, 12.4, 0)), rgb(60, 60, 66), Mat.Metal, lh); ball.Shape = Enum.PartType.Ball
 	end
 	landmarks[2] = function(f, at) -- giant clam in a lagoon, coral arches
 		local water = cyl(f, "Lagoon", 90, 1, at + V3(0, 0.6, 0), rgb(70, 190, 210), Mat.Glass); water.Transparency = 0.35; water.CanCollide = false

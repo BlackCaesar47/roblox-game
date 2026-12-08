@@ -140,7 +140,19 @@ local function setIslandMusic(i)
 	local id = i and C.Sounds.IslandMusic and C.Sounds.IslandMusic[i]
 	if id and id ~= "" then
 		local snd = tracks[i]
-		if not snd then snd = new("Sound", {SoundId = id, Looped = true, Volume = 0, Name = "IslandMusic" .. i}, SoundService); tracks[i] = snd end
+		if not snd then
+			snd = new("Sound", {SoundId = id, Looped = true, Volume = 0, Name = "IslandMusic" .. i}, SoundService); tracks[i] = snd
+			-- tell us if Roblox refuses to load this track (wrong ID, not approved yet, or no permission for this game)
+			task.spawn(function()
+				local name = C.Islands[i].Name
+				game:GetService("ContentProvider"):PreloadAsync({snd}, function(_, status)
+					if status ~= Enum.AssetFetchStatus.Success then
+						warn("Island music for " .. name .. " did not load: " .. id .. " (" .. tostring(status) .. ")")
+						U.toast("🎵 Music for " .. name .. " didn't load (ID " .. id:gsub("rbxassetid://", "") .. ")", Th.Bad)
+					end
+				end)
+			end)
+		end
 		if not snd.IsPlaying then snd:Resume() end
 		if not snd.IsPlaying then snd:Play() end
 		TS:Create(snd, TweenInfo.new(2), {Volume = C.Sounds.IslandMusicVolume or 0.35}):Play()
