@@ -187,3 +187,19 @@ task.spawn(function()
 		task.wait(0.5)
 	end
 end)
+
+-- ===== Pickaxe stands: the pickaxe on top slowly spins and bobs (only on your screen) =====
+local CS, RunService = game:GetService("CollectionService"), game:GetService("RunService")
+RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	local cam = workspace.CurrentCamera
+	for _, top in CS:GetTagged("PickaxeStand") do
+		local stand = top.Parent
+		local show = stand and stand:FindFirstChild("Display")
+		local off = stand and stand:GetAttribute("DisplayOffset")
+		local baseCF = off and top.CFrame * off
+		if show and baseCF and cam and (top.Position - cam.CFrame.Position).Magnitude < 150 then
+			show:PivotTo(baseCF * CFrame.new(0, math.sin(t * 1.6) * 0.3, 0) * CFrame.Angles(0, 0, math.rad(20)) * CFrame.Angles(0, t * 0.9, 0) * CFrame.Angles(0, 0, math.rad(-20)))
+		end
+	end
+end)

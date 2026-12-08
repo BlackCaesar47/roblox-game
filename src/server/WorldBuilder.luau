@@ -419,6 +419,7 @@ function M.Build()
 		task.wait() -- let the server breathe between islands
 	end
 
+	require(script.Parent:WaitForChild("PickaxeStands")).Build()
 	world:SetAttribute("Ready", true)
 	world:SetAttribute("Prebuilt", not RunService:IsRunning()) -- built in Studio edit mode = saved with the place
 	print("World built")

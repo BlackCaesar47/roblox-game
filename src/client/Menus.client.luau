@@ -165,7 +165,7 @@ local function pickaxeCard(d, i, p, inShop)
 	elseif inShop then
 		local ok = canLevel and d.Coins >= p.Price
 		button(holder, canLevel and ("Buy  $" .. C.Short(p.Price)) or ("Needs Lv " .. p.Level), ok and "primary" or "muted", w, function() act("BuyPickaxe", i) end)
-	else button(holder, "Buy at a merchant", "muted", w) end
+	else button(holder, "Stand on " .. (p.Island and C.Islands[p.Island].Name or "?"), "muted", w) end
 end
 
 -- ===== PICKAXES =====
@@ -222,7 +222,7 @@ renderers.Shop = function(d, islandIdx)
 	local wizard = isl and isl.Special == "wizard"
 	title.Text = wizard and "The Wizard" or ((isl and isl.Name or "") .. " Merchant")
 	if isl and isl.Look then title.Font = isl.Look.Font end -- each island's shop uses that island's font
-	setTabs(wizard and {"Enchants"} or {"Sell", "Pickaxes", "Enchants"})
+	setTabs(wizard and {"Enchants"} or {"Sell", "Enchants"}) -- pickaxes are bought at their stands on the islands
 	if currentTab == "Sell" then
 		list()
 		local ov, fv = 0, 0
@@ -258,9 +258,6 @@ renderers.Shop = function(d, islandIdx)
 				order += 1
 			end
 		end
-	elseif currentTab == "Pickaxes" then
-		grid(190, 262)
-		for i, p in C.Pickaxes do pickaxeCard(d, i, p, true) end
 	else
 		list()
 		for k, key in C.EnchantOrder do enchantRow(d, k, key) end
@@ -291,28 +288,58 @@ end
 
 -- ===== ADMIN (only shows for admins; the server checks again) =====
 local Admin = R:WaitForChild("Admin")
+local adminAmount, adminWho = "1000000", ""
 renderers.Admin = function()
 	title.Text = "🛠 Admin"
 	setTabs({"Commands"})
-	list(body)
-	local box = new("TextBox", {Size = UDim2.new(1, -10, 0, 36), Text = "1000000", PlaceholderText = "Amount", Font = Enum.Font.Gotham, TextSize = 16, TextColor3 = Th.Text,
-		BackgroundColor3 = Th.Card, ClearTextOnFocus = false, LayoutOrder = 0}, body); corner(box, 8)
-	local order = 1
-	local function cmd(text, c, a, b)
-		local btn = button(body, text, "ghost", 300, function()
-			local ok, msg = Admin:InvokeServer(c, type(a) == "function" and a() or a, type(b) == "function" and b() or b)
+	list()
+	local order = 0
+	local function nextOrder() order += 1; return order end
+	local function box(placeholder, value, onChange)
+		local b = new("TextBox", {Size = UDim2.new(1, -10, 0, 36), Text = value, PlaceholderText = placeholder, Font = Enum.Font.Gotham, TextSize = 16, TextColor3 = Th.Text,
+			PlaceholderColor3 = Th.Dim, BackgroundColor3 = Th.Card, ClearTextOnFocus = false, LayoutOrder = nextOrder()}, body); corner(b, 8)
+		b:GetPropertyChangedSignal("Text"):Connect(function() onChange(b.Text) end)
+		return b
+	end
+	local function heading(t) text(body, {Size = UDim2.new(1, -10, 0, 22), Text = t, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Th.Accent, LayoutOrder = nextOrder()}) end
+	local function cmd(label, c, a, b, toWho)
+		local btn = button(body, label, "ghost", 320, function()
+			local ok, msg = Admin:InvokeServer(c, a, type(b) == "function" and b() or b, toWho and adminWho or nil)
 			U.toast(msg or "?", ok and Color3.fromRGB(150, 255, 170) or Color3.fromRGB(255, 130, 130))
 		end)
-		btn.LayoutOrder = order; order += 1
+		btn.LayoutOrder = nextOrder()
 	end
-	local amt = function() return box.Text end
-	cmd("Give $ (amount box)", "money", amt)
-	cmd("Every ore + amount box", "ore", "all", amt); cmd("Every fragment + amount box", "frag", "all", amt)
-	cmd("Set level (amount box)", "level", amt)
-	cmd("⭐ MAX OUT EVERYTHING", "maxout")
+	-- who gets it (giveaways)
+	heading("🎁 Give to (empty = you)")
+	local whoBox = box("Player name (empty = you)", adminWho, function(t) adminWho = t end)
+	local chips = new("Frame", {Size = UDim2.new(1, -10, 0, 34), BackgroundTransparency = 1, LayoutOrder = nextOrder()}, body)
+	new("UIListLayout", {FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6)}, chips)
+	for _, p in game:GetService("Players"):GetPlayers() do
+		local chip = button(chips, p.DisplayName, p.Name == adminWho and "primary" or "muted", 110, function() whoBox.Text = p.Name end)
+		chip.TextSize = 12
+	end
+	heading("Amount (or pickaxe number 1-" .. #C.Pickaxes .. ")")
+	box("Amount", adminAmount, function(t) adminAmount = t end)
+	local amt = function() return adminAmount end
+	local function give(label, c, a, b)
+		local btn = button(body, label, "ghost", 320, function()
+			local bb = type(b) == "function" and b() or b
+			local aa = type(a) == "function" and a() or a
+			local ok, msg = Admin:InvokeServer(c, aa, bb, adminWho)
+			U.toast(msg or "?", ok and Color3.fromRGB(150, 255, 170) or Color3.fromRGB(255, 130, 130))
+		end)
+		btn.LayoutOrder = nextOrder()
+	end
+	give("Give $ (amount)", "money", amt)
+	give("Give every ore x amount", "ore", "all", amt); give("Give every fragment x amount", "frag", "all", amt)
+	give("Give pickaxe number (amount box)", "pickaxe", amt)
+	give("Set level (amount)", "level", amt)
+	give("Max all enchants", "enchant"); give("Unlock all islands", "unlock")
+	give("⭐ MAX OUT EVERYTHING", "maxout")
+	heading("World + me")
 	cmd("Weather: Rain", "weather", "rain"); cmd("Weather: Acid Rain", "weather", "acid"); cmd("Weather: Clear", "weather", "clear")
-	for i, isl in C.Islands do cmd("Teleport: " .. isl.Name, "tp", i) end
-	cmd("Reset my data", "reset")
+	for i, isl in C.Islands do cmd("Teleport me: " .. isl.Name, "tp", i) end
+	cmd("Reset MY data", "reset")
 end
 local function adminButton()
 	if not plr:GetAttribute("IsAdmin") or U.Gui:FindFirstChild("AdminButton") then return end

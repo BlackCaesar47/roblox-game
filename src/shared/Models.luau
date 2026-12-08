@@ -36,66 +36,66 @@ end
 -- ================= PICKAXE =================
 -- Handle points up (+Y), head at the top, tips point left/right (X).
 function M.Pickaxe(pick)
+	-- Low-poly style like Nihal's reference: long wooden handle with dark bands, a crescent head that
+	-- curves down into two sharp points, and a diamond-shaped gem set in the middle of the head.
 	local m = Instance.new("Model"); m.Name = "PickaxeModel"
 	local st, col = pick.Style, pick.Color
 	local acc = pick.Accent or col
-	local glowy = st == "diamond" or st == "mythril" or st == "celestial"
-	local headMat = st == "wood" and Mat.Wood or st == "stone" and Mat.Slate or (glowy and Mat.Neon or Mat.Metal)
-	local woodCol = (st == "mythril" or st == "celestial") and rgb(60, 45, 70) or rgb(125, 90, 55)
-	local steel, leather = rgb(70, 70, 78), rgb(80, 55, 40)
+	local function shade(c, k) return c:Lerp(k > 0 and Color3.new(1, 1, 1) or Color3.new(0, 0, 0), math.abs(k)) end
+	local headMat = st == "wood" and Mat.Wood or st == "stone" and Mat.Slate or Mat.SmoothPlastic
+	local wood = (st == "mythril" or st == "celestial") and rgb(85, 62, 92) or rgb(150, 100, 62)
+	local band = (st == "gold" or st == "celestial") and rgb(200, 150, 50) or rgb(72, 48, 32)
 
-	local h = part(m, V3(0.45, 4.6, 0.45), CF(), woodCol, Mat.Wood); h.Name = "Handle"; m.PrimaryPart = h
-	-- grip wrap (spiral of bands)
-	for k = 0, 4 do
-		part(m, V3(0.55, 0.16, 0.55), CF(0, -1.9 + k * 0.28, 0) * CFrame.Angles(0, k * 0.5, math.rad(8)), leather, Mat.Fabric)
-	end
-	part(m, V3(0.7, 0.35, 0.7), CF(0, -2.35, 0), (st == "gold" or st == "celestial") and rgb(255, 205, 70) or steel, Mat.Metal) -- pommel
-	if st ~= "wood" then part(m, V3(0.62, 0.18, 0.62), CF(0, 0.2, 0), steel, Mat.Metal) end -- mid band
-	-- socket / collar
-	local socket = part(m, V3(0.85, 0.9, 0.85), CF(0, 2.0, 0), (st == "wood" or st == "stone") and rgb(190, 165, 120) or steel, (st == "wood" or st == "stone") and Mat.Fabric or Mat.Metal)
-	if st ~= "wood" and st ~= "stone" then
-		for _, x in {-0.43, 0.43} do part(m, V3(0.08, 0.2, 0.2), CF(x, 2.0, 0), rgb(40, 40, 44), Mat.Metal, Enum.PartType.Ball) end -- rivets
-	end
-	-- head block
-	local head = part(m, V3(1.1, 0.85, 0.85), CF(0, 2.5, 0), col, headMat)
-	-- two curved tips, each in segments that bend down and get thinner, ending in a sharp point
-	local segs = ({wood = 2, stone = 2, iron = 3, gold = 3, diamond = 3, mythril = 4, celestial = 4})[st] or 3
-	local len = st == "mythril" and 1.05 or 0.95
+	-- handle: a few slightly different blocks so it looks hand-carved
+	local h = part(m, V3(0.5, 4.8, 0.5), CF(), wood, Mat.SmoothPlastic); h.Name = "Handle"; m.PrimaryPart = h
+	part(m, V3(0.56, 1.1, 0.56), CF(0, -2.0, 0) * CFrame.Angles(0, 0, math.rad(3)), shade(wood, -0.08), Mat.SmoothPlastic) -- grip end
+	part(m, V3(0.42, 0.25, 0.42), CF(0, -2.62, 0), shade(wood, -0.2), Mat.SmoothPlastic) -- butt
+	-- dark bands: two near the bottom, one in the middle, one collar under the head
+	for _, y in {-1.45, -1.1, -0.1, 1.55} do part(m, V3(0.64, 0.24, 0.64), CF(0, y, 0), band, Mat.SmoothPlastic) end
+	-- head core (two stacked blocks give a faceted, chunky look)
+	local hy = 2.45
+	local head = part(m, V3(1.35, 0.95, 0.72), CF(0, hy, 0), col, headMat)
+	part(m, V3(1.0, 0.3, 0.66), CF(0, hy + 0.58, 0), shade(col, 0.18), headMat) -- lighter top face
+	part(m, V3(1.0, 0.25, 0.66), CF(0, hy - 0.55, 0), shade(col, -0.15), headMat) -- darker underside
+	-- crescent blades: segments that bend down and get thinner, then a sharp point
 	for side = -1, 1, 2 do
-		local p0, thick = V3(side * 0.55, 2.5, 0), 0.75
-		for s = 1, segs do
-			local ang = math.rad(10 + s * 12)
+		local p0, thick, depth = V3(side * 0.6, hy + 0.05, 0), 0.7, 0.6
+		local angs = {6, 18, 32, 48}
+		for s, a in angs do
+			local ang = math.rad(a)
+			local len = s == #angs and 0.7 or 0.9
 			local dir = V3(side * math.cos(ang), -math.sin(ang), 0)
-			thick *= 0.78
-			part(m, V3(len + 0.12, thick, 0.62 - s * 0.06), CF(p0 + dir * (len / 2)) * CFrame.Angles(0, 0, -ang * side), col, headMat)
+			local cf = CF(p0 + dir * (len / 2)) * CFrame.Angles(0, 0, -ang * side)
+			local last = s == #angs
+			local seg = part(m, V3(len + 0.1, thick, depth), cf, col, headMat)
+			-- light upper edge + darker lower edge = the faceted low-poly look
+			part(m, V3(len + 0.1, thick * 0.28, depth * 0.9), cf * CF(0, thick * 0.4, 0), shade(col, 0.25), headMat)
+			part(m, V3(len + 0.1, thick * 0.22, depth * 0.9), cf * CF(0, -thick * 0.42, 0), shade(col, -0.18), headMat)
+			if last then seg.Name = "Tip" end
 			p0 += dir * len
+			thick *= 0.72; depth *= 0.85
 		end
-		local tip = part(m, V3(0.45, 0.3, 0.3), CF(p0) * CFrame.Angles(0, 0, -math.rad(10 + segs * 12) * side), acc, glowy and Mat.Neon or Mat.Metal) -- sharp point
-		tip.Name = "Tip"
+		-- the point itself (a wedge)
+		local w = Instance.new("WedgePart"); w.Size = V3(0.3, 0.3, 0.55); w.Color = shade(col, 0.1); w.Material = headMat
+		w.CFrame = CF(p0 + V3(side * 0.08, -0.12, 0)) * CFrame.Angles(0, side * math.pi / 2, 0) * CFrame.Angles(math.rad(-50), 0, 0)
+		w.Parent = m
 	end
-	-- tier details
-	if st == "iron" then
-		part(m, V3(1.15, 0.12, 0.9), CF(0, 2.75, 0), steel, Mat.Metal)
-	elseif st == "gold" then
-		part(m, V3(0.5, 0.5, 0.5), CF(0, 2.5, 0.45), rgb(230, 40, 60), Mat.Neon, Enum.PartType.Ball) -- ruby set in the head
-		part(m, V3(0.5, 0.5, 0.5), CF(0, 2.5, -0.45), rgb(230, 40, 60), Mat.Neon, Enum.PartType.Ball)
-		light(head, rgb(255, 200, 90), 7, 0.6)
-	elseif st == "diamond" then
-		for k = -1, 1 do
-			local c = part(m, V3(0.4, k == 0 and 1.5 or 1.1, 0.4), CF(k * 0.38, 3.25, 0) * CFrame.Angles(0, 0, -k * 0.35), col, Mat.Glass); c.Transparency = 0.1
-		end
-		light(head, col, 9, 1)
-	elseif st == "mythril" then
-		part(m, V3(0.1, 3.2, 0.5), CF(0, 0.3, 0), acc, Mat.Neon) -- glowing rune line down the handle
-		for _, y in {2.5} do part(m, V3(0.4, 0.4, 0.95), CF(0, y, 0) * CFrame.Angles(0, 0, math.rad(45)), acc, Mat.Neon) end
-		light(head, acc, 10, 1.1)
+	-- diamond socket + gem on both faces of the head
+	local gemCol = ({wood = rgb(110, 110, 115), stone = rgb(80, 80, 88), iron = rgb(120, 200, 255), gold = rgb(230, 40, 60),
+		diamond = rgb(215, 245, 255), mythril = acc, celestial = acc})[st] or acc
+	local gemMat = (st == "wood" or st == "stone" or st == "iron") and Mat.SmoothPlastic or Mat.Neon
+	for face = -1, 1, 2 do
+		part(m, V3(0.66, 0.66, 0.08), CF(0, hy, face * 0.38) * CFrame.Angles(0, 0, math.rad(45)), shade(col, 0.35), headMat) -- light rim
+		part(m, V3(0.44, 0.44, 0.1), CF(0, hy, face * 0.4) * CFrame.Angles(0, 0, math.rad(45)), gemCol, gemMat) -- gem
+	end
+	-- tier extras (kept small so every pickaxe keeps the same shape)
+	if st == "gold" then light(head, rgb(255, 200, 90), 7, 0.6)
+	elseif st == "diamond" then light(head, col, 9, 0.9)
+	elseif st == "mythril" then light(head, acc, 10, 1.1)
 	elseif st == "celestial" then
-		for side = -1, 1, 2 do part(m, V3(2.2, 0.14, 0.85), CF(side * 1.35, 3.0, 0) * CFrame.Angles(0, 0, side * 0.6), acc, Mat.Neon) end -- wings
-		local halo = part(m, V3(0.12, 2.4, 2.4), CF(0, 3.7, 0) * CFrame.Angles(0, 0, math.pi / 2), acc, Mat.Neon, Enum.PartType.Cylinder); halo.Transparency = 0.3
-		local core = part(m, V3(0.6, 0.6, 0.6), CF(0, 2.5, 0), rgb(255, 255, 255), Mat.Neon, Enum.PartType.Ball)
-		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission, e.Color = 14, NumberRange.new(1.2), NumberRange.new(1), 1, ColorSequence.new(col)
-		e.Size, e.Transparency = NumberSequence.new(0.3), NumberSequence.new(0, 1); e.Parent = core
 		light(head, col, 12, 1.2)
+		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission, e.Color = 14, NumberRange.new(1.2), NumberRange.new(1), 1, ColorSequence.new(acc)
+		e.Size, e.Transparency = NumberSequence.new(0.25), NumberSequence.new(0, 1); e.Parent = head
 	end
 	for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide, p.Massless = false, true end end
 	return m

@@ -71,15 +71,15 @@ C.Sounds = {
 	LevelUp = "rbxasset://sounds/electronicpingshort.wav",
 }
 
--- ===== Pickaxes (Level = player level needed to buy) =====
+-- ===== Pickaxes (Level = player level needed to buy; Island = which island its stand is on) =====
 C.Pickaxes = {
 	{Name = "Wooden Pickaxe",    Price = 0,        Level = 1,  Power = 10, Luck = 1,   Yield = 1,   Style = "wood",      Color = rgb(150, 110, 70)},
-	{Name = "Stone Pickaxe",     Price = 600,      Level = 4,  Power = 16, Luck = 1.3, Yield = 1.4, Style = "stone",     Color = rgb(130, 130, 135)},
-	{Name = "Iron Pickaxe",      Price = 4000,     Level = 10, Power = 24, Luck = 1.8, Yield = 1.9, Style = "iron",      Color = rgb(205, 208, 215)},
-	{Name = "Golden Pickaxe",    Price = 25000,    Level = 18, Power = 34, Luck = 2.5, Yield = 2.4, Style = "gold",      Color = rgb(255, 205, 70)},
-	{Name = "Diamond Pickaxe",   Price = 150000,   Level = 30, Power = 48, Luck = 4,   Yield = 3,   Style = "diamond",   Color = rgb(90, 230, 255)},
-	{Name = "Mythril Pickaxe",   Price = 900000,   Level = 45, Power = 66, Luck = 7,   Yield = 4,   Style = "mythril",   Color = rgb(160, 130, 255), Accent = rgb(150, 110, 255)},
-	{Name = "Celestial Pickaxe", Price = 6000000,  Level = 65, Power = 90, Luck = 12,  Yield = 5,   Style = "celestial", Color = rgb(255, 150, 225), Accent = rgb(255, 215, 120)},
+	{Name = "Stone Pickaxe",     Price = 600,      Level = 4,  Power = 16, Luck = 1.3, Yield = 1.4, Style = "stone",     Color = rgb(130, 130, 135), Island = 1},
+	{Name = "Iron Pickaxe",      Price = 4000,     Level = 10, Power = 24, Luck = 1.8, Yield = 1.9, Style = "iron",      Color = rgb(205, 208, 215), Island = 2},
+	{Name = "Golden Pickaxe",    Price = 25000,    Level = 18, Power = 34, Luck = 2.5, Yield = 2.4, Style = "gold",      Color = rgb(255, 205, 70), Island = 3},
+	{Name = "Diamond Pickaxe",   Price = 150000,   Level = 30, Power = 48, Luck = 4,   Yield = 3,   Style = "diamond",   Color = rgb(170, 215, 238), Island = 4},
+	{Name = "Mythril Pickaxe",   Price = 900000,   Level = 45, Power = 66, Luck = 7,   Yield = 4,   Style = "mythril",   Color = rgb(160, 130, 255), Accent = rgb(150, 110, 255), Island = 5},
+	{Name = "Celestial Pickaxe", Price = 6000000,  Level = 65, Power = 90, Luck = 12,  Yield = 5,   Style = "celestial", Color = rgb(255, 150, 225), Accent = rgb(255, 215, 120), Island = 6},
 }
 
 -- ===== Enchants (bought with coins at any merchant) =====

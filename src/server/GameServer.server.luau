@@ -133,12 +133,14 @@ end
 
 -- ===== R6 characters, spawning at the player's chosen island =====
 Players.CharacterAutoLoads = false
+local function padPos(i)
+	for _, pad in CS:GetTagged("SpawnPad") do
+		if pad:GetAttribute("Island") == i then return pad.Position end
+	end
+end
 local function spawnPos(plr)
 	local d = Data[plr]
-	for _, pad in CS:GetTagged("SpawnPad") do
-		if pad:GetAttribute("Island") == (d and d.Spawn or 1) then return pad.Position end
-	end
-	return Vector3.new(0, 6, 0)
+	return padPos(d and d.Spawn or 1) or padPos(1) or Vector3.new(0, 6, 0)
 end
 local function spawnChar(plr)
 	if not plr.Parent then return end
@@ -382,12 +384,7 @@ Act.OnServerInvoke = function(plr, action, arg)
 	elseif action == "BuyPickaxe" then
 		local i = tonumber(arg); local p = i and C.Pickaxes[i]
 		if not p then return false, "?" end
-		if not near(plr, "ShopNPC") then return false, "Talk to a merchant" end
-		if d.Pickaxes[tostring(i)] then return false, "You already own it" end
-		if d.Level < p.Level then return false, "Needs level " .. p.Level end
-		if d.Coins < p.Price then return false, "Not enough coins" end
-		d.Coins -= p.Price; d.Pickaxes[tostring(i)] = true; d.Pickaxe = i; giveTool(plr)
-		msg = "⛏ Bought " .. p.Name
+		return false, "Buy it at its stand on " .. (p.Island and C.Islands[p.Island].Name or "the map")
 	elseif action == "EquipPickaxe" then
 		local i = tonumber(arg)
 		if not i or not d.Pickaxes[tostring(i)] then return false, "You don't own that" end
@@ -398,14 +395,14 @@ Act.OnServerInvoke = function(plr, action, arg)
 		local lvl = d.Ench[arg]
 		if lvl >= e.Max then return false, "Already maxed" end
 		local cost = C.EnchantCost(arg, lvl)
-		if d.Coins < cost then return false, "Not enough coins" end
+		if d.Coins < cost then return false, "Insufficient funds" end
 		d.Coins -= cost; d.Ench[arg] = lvl + 1; msg = "✨ " .. e.Display .. " → Lv " .. (lvl + 1)
 	elseif action == "BuyBoat" then
 		local i = tonumber(arg); local b = i and C.Boats[i]
 		if not b then return false, "?" end
 		if not near(plr, "BoatSeller") then return false, "Talk to a boat seller" end
 		if d.Boats[tostring(i)] then return false, "You already own it" end
-		if d.Coins < b.Price then return false, "Not enough coins" end
+		if d.Coins < b.Price then return false, "Insufficient funds" end
 		d.Coins -= b.Price; d.Boats[tostring(i)] = true; d.Boat = i; msg = "⛵ Bought the " .. b.Name .. "! Spawn it at any dock."
 	elseif action == "EquipBoat" then
 		local i = tonumber(arg)
@@ -444,6 +441,21 @@ bind("SpawnMerchant", function(head)
 		notify(plr, "🏠 You will now spawn on " .. C.Islands[i].Name, rgb(150, 255, 170), "rare")
 	end)
 end)
+bind("PickaxeStand", function(top)
+	top:WaitForChild("StandPrompt").Triggered:Connect(function(plr)
+		local d, i = Data[plr], top:GetAttribute("Pickaxe"); local p = i and C.Pickaxes[i]
+		if not d or not p then return end
+		if d.Pickaxes[tostring(i)] then
+			if d.Pickaxe == i then return notify(plr, "You already have the " .. p.Name .. " equipped") end
+			d.Pickaxe = i; giveTool(plr); sync(plr); return notify(plr, "Equipped " .. p.Name, rgb(150, 255, 170))
+		end
+		if d.Level < p.Level then return notify(plr, "🔒 You need level " .. p.Level .. " for the " .. p.Name, rgb(255, 120, 120)) end
+		if d.Coins < p.Price then return notify(plr, "Insufficient funds! You need $" .. C.Fmt(p.Price - d.Coins) .. " more", rgb(255, 120, 120)) end
+		d.Coins -= p.Price; d.Pickaxes[tostring(i)] = true; d.Pickaxe = i; giveTool(plr); sync(plr)
+		notify(plr, "⛏ Bought the " .. p.Name .. "!", rgb(150, 255, 170), "rare")
+		Fx:FireAllClients("levelup", plr)
+	end)
+end)
 bind("Dock", function(dock)
 	dock:WaitForChild("DockPrompt").Triggered:Connect(function(plr) spawnBoat(plr, dock:GetAttribute("BoatCF")) end)
 end)
@@ -451,7 +463,7 @@ bind("UnlockSign", function(sign)
 	sign:WaitForChild("UnlockPrompt").Triggered:Connect(function(plr)
 		local d, idx = Data[plr], sign:GetAttribute("Island"); local isl = C.Islands[idx]
 		if not d or d.Islands[tostring(idx)] then return notify(plr, "Already unlocked!") end
-		if d.Coins < isl.Unlock then return notify(plr, "Need $" .. C.Fmt(isl.Unlock) .. " to unlock " .. isl.Name, rgb(255, 120, 120)) end
+		if d.Coins < isl.Unlock then return notify(plr, "Insufficient funds! Need $" .. C.Fmt(isl.Unlock - d.Coins) .. " more to unlock " .. isl.Name, rgb(255, 120, 120)) end
 		d.Coins -= isl.Unlock; d.Islands[tostring(idx)] = true; sync(plr)
 		notify(plr, "🏝 Unlocked " .. isl.Name .. "!", rgb(120, 255, 160), "rare")
 	end)
@@ -560,8 +572,19 @@ end)
 local TCS = game:GetService("TextChatService")
 local function findOre(name) name = tostring(name):lower(); for n in C.OreInfo do if n:lower() == name then return n end end end
 local function num(v) return tonumber((tostring(v):gsub(",", ""))) end
-local function admin(plr, cmd, a, b)
-	if not isAdmin(plr) then return false, "No permission" end
+local giveCmds = {money = true, ore = true, frag = true, level = true, pickaxe = true, enchant = true, unlock = true, maxout = true}
+local function findPlayer(name)
+	name = tostring(name or ""):lower(); if name == "" then return nil end
+	for _, p in Players:GetPlayers() do if p.Name:lower() == name or p.DisplayName:lower() == name then return p end end
+	for _, p in Players:GetPlayers() do if p.Name:lower():sub(1, #name) == name or p.DisplayName:lower():sub(1, #name) == name then return p end end
+end
+local function admin(caller, cmd, a, b, who)
+	if not isAdmin(caller) then return false, "No permission" end
+	-- giveaways: an admin can run give commands on another player (who = their name; empty = yourself)
+	local plr = caller
+	if who and tostring(who) ~= "" and giveCmds[cmd] then
+		plr = findPlayer(who); if not plr then return false, "No player called " .. tostring(who) .. " in this server" end
+	end
 	local d = Data[plr]; if not d then return false, "Loading..." end
 	local msg
 	if cmd == "money" then
@@ -588,7 +611,9 @@ local function admin(plr, cmd, a, b)
 	elseif cmd == "tp" then
 		local i = num(a); local isl = C.Islands[i or 0]
 		if not isl then return false, "Usage: /tp <1-" .. #C.Islands .. ">" end
-		if plr.Character then plr.Character:PivotTo(CFrame.new(isl.Pos + Vector3.new(0, 9, 0))) end; msg = "Teleported to " .. isl.Name
+		local spot = padPos(i) or islandSpot(isl, 0, 0.1)
+		if plr.Character then plr.Character:PivotTo(CFrame.new(spot + Vector3.new(math.random(-3, 3), 5, math.random(-3, 3)))) end
+		msg = "Teleported to " .. isl.Name
 	elseif cmd == "weather" then
 		local id = a == "acid" and "AcidRain" or a == "rain" and "Rain" or "Clear"
 		RS:SetAttribute("Weather", id); msg = "Weather: " .. id .. " (until the next change)"
@@ -602,7 +627,12 @@ local function admin(plr, cmd, a, b)
 	elseif cmd == "reset" then
 		Data[plr] = newData(); giveTool(plr); msg = "Data reset"
 	else return false, "Unknown command" end
-	sync(plr); return true, msg
+	sync(plr)
+	if plr ~= caller then
+		notify(plr, "🎁 " .. caller.DisplayName .. " gave you: " .. msg, rgb(255, 220, 120), "rare")
+		msg = "Gave " .. plr.DisplayName .. ": " .. msg
+	end
+	return true, msg
 end
 AdminR.OnServerInvoke = admin
 local cmds = {"money", "ore", "frag", "level", "pickaxe", "enchant", "unlock", "tp", "weather", "maxout", "reset"}
