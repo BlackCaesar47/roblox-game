@@ -44,7 +44,7 @@ local function makeStand(idx, p, isl, at, faceTo)
 	local l = Instance.new("PointLight"); l.Color, l.Range, l.Brightness = p.Color, 14, 1; l.Parent = top
 	m.PrimaryPart = top
 	-- the pickaxe floating above (the game slowly spins it for players)
-	local show = Models.Pickaxe(p); show.Name = "Display"
+	local show = Models.Pickaxe(p, 1.2); show.Name = "Display"
 	local showCF = base * CF(0, 8.2, 0) * CFrame.Angles(0, 0, math.rad(-20))
 	for _, d in show:GetDescendants() do if d:IsA("BasePart") then d.Anchored = true; d.CanQuery = false end end
 	show:PivotTo(showCF); show.Parent = m

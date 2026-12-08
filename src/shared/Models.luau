@@ -35,7 +35,7 @@ end
 
 -- ================= PICKAXE =================
 -- Handle points up (+Y), head at the top, tips point left/right (X).
-function M.Pickaxe(pick)
+function M.Pickaxe(pick, scale)
 	-- Low-poly style like Nihal's reference: long wooden handle with dark bands, a crescent head that
 	-- curves down into two sharp points, and a diamond-shaped gem set in the middle of the head.
 	local m = Instance.new("Model"); m.Name = "PickaxeModel"
@@ -63,7 +63,7 @@ function M.Pickaxe(pick)
 		local angs = {6, 18, 32, 48}
 		for s, a in angs do
 			local ang = math.rad(a)
-			local len = s == #angs and 0.7 or 0.9
+			local len = ({0.42, 0.4, 0.38, 0.32})[s]
 			local dir = V3(side * math.cos(ang), -math.sin(ang), 0)
 			local cf = CF(p0 + dir * (len / 2)) * CFrame.Angles(0, 0, -ang * side)
 			local last = s == #angs
@@ -98,6 +98,7 @@ function M.Pickaxe(pick)
 		e.Size, e.Transparency = NumberSequence.new(0.25), NumberSequence.new(0, 1); e.Parent = head
 	end
 	for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide, p.Massless = false, true end end
+	m:ScaleTo(scale or 0.8) -- 0.8 = the size in your hand / on your back
 	return m
 end
 
