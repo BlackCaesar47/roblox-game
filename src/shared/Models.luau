@@ -2,6 +2,7 @@
 -- Builds the 3D models: pickaxes, ores, fragments, boats, NPCs, rock nodes.
 -- Used by the server (real objects) AND the client (inventory pictures).
 local C = require(script.Parent:WaitForChild("MiningConfig"))
+local CS = game:GetService("CollectionService")
 local M = {}
 local rgb = C.rgb
 local V3, CF = Vector3.new, CFrame.new
@@ -41,9 +42,13 @@ function M.Pickaxe(pick, scale)
 	local m = Instance.new("Model"); m.Name = "PickaxeModel"
 	local st, col = pick.Style, pick.Color
 	local acc = pick.Accent or col
+	-- Mythical: black pickaxe with glowing rainbow (RGB) bands, edges, gem and tips, like Nihal's glowing rod picture
+	local mythic = st == "mythril"
+	local function rgbify(p) if mythic and p then p.Material = Mat.Neon; CS:AddTag(p, "RGB") end; return p end
+	if mythic then col = rgb(34, 34, 40) end
 	local function shade(c, k) return c:Lerp(k > 0 and Color3.new(1, 1, 1) or Color3.new(0, 0, 0), math.abs(k)) end
 	local headMat = st == "wood" and Mat.Wood or st == "stone" and Mat.Slate or Mat.SmoothPlastic
-	local wood = (st == "mythril" or st == "celestial") and rgb(85, 62, 92) or rgb(150, 100, 62)
+	local wood = mythic and rgb(26, 26, 30) or st == "celestial" and rgb(85, 62, 92) or rgb(150, 100, 62)
 	local band = (st == "gold" or st == "celestial") and rgb(200, 150, 50) or rgb(72, 48, 32)
 
 	-- handle: a few slightly different blocks so it looks hand-carved
@@ -51,7 +56,8 @@ function M.Pickaxe(pick, scale)
 	part(m, V3(0.56, 1.1, 0.56), CF(0, -2.0, 0) * CFrame.Angles(0, 0, math.rad(3)), shade(wood, -0.08), Mat.SmoothPlastic) -- grip end
 	part(m, V3(0.42, 0.25, 0.42), CF(0, -2.62, 0), shade(wood, -0.2), Mat.SmoothPlastic) -- butt
 	-- dark bands: two near the bottom, one in the middle, one collar under the head
-	for _, y in {-1.45, -1.1, -0.1, 1.55} do part(m, V3(0.64, 0.24, 0.64), CF(0, y, 0), band, Mat.SmoothPlastic) end
+	for _, y in {-1.45, -1.1, -0.1, 1.55} do rgbify(part(m, V3(0.64, 0.24, 0.64), CF(0, y, 0), mythic and acc or band, Mat.SmoothPlastic)) end
+	if mythic then rgbify(part(m, V3(0.6, 0.2, 0.6), CF(0, -2.62, 0), acc, Mat.Neon)) end -- glowing butt cap
 	-- head core (two stacked blocks give a faceted, chunky look)
 	local hy = 2.45
 	local head = part(m, V3(1.35, 0.95, 0.72), CF(0, hy, 0), col, headMat)
@@ -69,16 +75,16 @@ function M.Pickaxe(pick, scale)
 			local last = s == #angs
 			local seg = part(m, V3(len + 0.1, thick, depth), cf, col, headMat)
 			-- light upper edge + darker lower edge = the faceted low-poly look
-			part(m, V3(len + 0.1, thick * 0.28, depth * 0.9), cf * CF(0, thick * 0.4, 0), shade(col, 0.25), headMat)
+			rgbify(part(m, V3(len + 0.1, thick * 0.28, depth * 0.9), cf * CF(0, thick * 0.4, 0), mythic and acc or shade(col, 0.25), headMat))
 			part(m, V3(len + 0.1, thick * 0.22, depth * 0.9), cf * CF(0, -thick * 0.42, 0), shade(col, -0.18), headMat)
-			if last then seg.Name = "Tip" end
+			if last then seg.Name = "Tip"; rgbify(seg); if mythic then seg.Color = acc end end
 			p0 += dir * len
 			thick *= 0.72; depth *= 0.85
 		end
 		-- the point itself (a wedge)
 		local w = Instance.new("WedgePart"); w.Size = V3(0.3, 0.3, 0.55); w.Color = shade(col, 0.1); w.Material = headMat
 		w.CFrame = CF(p0 + V3(side * 0.08, -0.12, 0)) * CFrame.Angles(0, side * math.pi / 2, 0) * CFrame.Angles(math.rad(-50), 0, 0)
-		w.Parent = m
+		w.Parent = m; rgbify(w); if mythic then w.Color = acc end
 	end
 	-- diamond socket + gem on both faces of the head
 	local gemCol = ({wood = rgb(110, 110, 115), stone = rgb(80, 80, 88), iron = rgb(120, 200, 255), gold = rgb(230, 40, 60),
@@ -86,12 +92,12 @@ function M.Pickaxe(pick, scale)
 	local gemMat = (st == "wood" or st == "stone" or st == "iron") and Mat.SmoothPlastic or Mat.Neon
 	for face = -1, 1, 2 do
 		part(m, V3(0.66, 0.66, 0.08), CF(0, hy, face * 0.38) * CFrame.Angles(0, 0, math.rad(45)), shade(col, 0.35), headMat) -- light rim
-		part(m, V3(0.44, 0.44, 0.1), CF(0, hy, face * 0.4) * CFrame.Angles(0, 0, math.rad(45)), gemCol, gemMat) -- gem
+		rgbify(part(m, V3(0.44, 0.44, 0.1), CF(0, hy, face * 0.4) * CFrame.Angles(0, 0, math.rad(45)), gemCol, gemMat)) -- gem
 	end
 	-- tier extras (kept small so every pickaxe keeps the same shape)
 	if st == "gold" then light(head, rgb(255, 200, 90), 7, 0.6)
 	elseif st == "diamond" then light(head, col, 9, 0.9)
-	elseif st == "mythril" then light(head, acc, 10, 1.1)
+	elseif mythic then light(head, acc, 11, 1.3); CS:AddTag(head, "RGBLight")
 	elseif st == "celestial" then
 		light(head, col, 12, 1.2)
 		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission, e.Color = 14, NumberRange.new(1.2), NumberRange.new(1), 1, ColorSequence.new(acc)
@@ -135,7 +141,7 @@ function M.Ore(oreName, kind, mutation)
 	local rusted = mutation == "Wet" and o and o.Metal
 	local rIdx = o and C.RarityIndex[o.Rarity] or 1
 	local metal = o and o.Metal
-	if rusted then col = col:Lerp(rgb(150, 75, 40), 0.55) elseif mut then col = col:Lerp(mut.Color, 0.25) end
+	if rusted then col = col:Lerp(rgb(150, 75, 40), 0.55) elseif mut then col = col:Lerp(mut.Color, mut.Glow and 0.45 or 0.25) end
 	local glassy = rIdx == 2 or rIdx == 3
 	local m = Instance.new("Model"); m.Name = "OreModel"
 	local rng = Random.new(#oreName * 7 + (kind == "frag" and 3 or 0))
@@ -174,7 +180,14 @@ function M.Ore(oreName, kind, mutation)
 		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission = 5, NumberRange.new(0.8, 1.4), NumberRange.new(0.3, 0.8), 1
 		e.Color, e.Size, e.Transparency = ColorSequence.new(o.Glow or col), NumberSequence.new(0.18, 0), NumberSequence.new(0, 1); e.Parent = m.PrimaryPart
 	end
-	if mut then
+	if mut and mut.Glow then -- Golden / Glowing / Starlit (from pickaxe abilities)
+		light(m.PrimaryPart, mut.Color, 9, 1.4)
+		local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.LightEmission = 7, NumberRange.new(0.6, 1.2), NumberRange.new(0.3, 0.7), 1
+		e.Color, e.Size, e.Transparency = ColorSequence.new(mut.Color), NumberSequence.new(0.16, 0), NumberSequence.new(0, 1); e.Parent = m.PrimaryPart
+		if mut.RGB then -- the colours cycle through the rainbow (HUD script)
+			for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.Material = Mat.Neon; CS:AddTag(p, "RGB") end end
+		end
+	elseif mut then
 		local mc = rusted and rgb(170, 90, 45) or mut.Color
 		for k = 1, 5 do -- droplets / rust spots / acid drips
 			local p = part(m, V3(0.14, rusted and 0.1 or 0.18, 0.14), CF(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.5, 0.4), rng:NextNumber(-0.4, 0.4)), mc,

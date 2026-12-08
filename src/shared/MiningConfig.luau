@@ -42,6 +42,10 @@ C.Weather = {
 C.Mutations = {
 	Wet  = {Mult = 2, Color = rgb(90, 170, 255), Prefix = "Wet",    MetalPrefix = "Rusted"},
 	Acid = {Mult = 4, Color = rgb(150, 255, 80), Prefix = "Acidic", MetalPrefix = "Acidic"},
+	-- from pickaxe abilities (see Ability on the pickaxes below)
+	Golden  = {Mult = 3,  Color = rgb(255, 205, 70),  Prefix = "Golden",  MetalPrefix = "Golden",  Glow = true},
+	Glowing = {Mult = 8,  Color = rgb(255, 80, 200),  Prefix = "Glowing", MetalPrefix = "Glowing", Glow = true, RGB = true},
+	Starlit = {Mult = 12, Color = rgb(255, 235, 160), Prefix = "Starlit", MetalPrefix = "Starlit", Glow = true},
 }
 
 -- ===== Island events =====
@@ -60,6 +64,16 @@ C.WelcomeCoins = 250
 -- Built-in Roblox sounds to start. Paste rbxassetid://... IDs for better ones.
 C.Sounds = {
 	Music = {}, -- e.g. {"rbxassetid://123456789", "rbxassetid://987654321"}
+	-- Nihal's island music: loops softly while you are on that island (same order as C.Islands)
+	IslandMusic = {
+		"rbxassetid://110065156325457", -- Starter Cove
+		"rbxassetid://128075094623080", -- Coral Isle
+		"rbxassetid://87782409436385",  -- Frostpeak
+		"rbxassetid://117329013669967", -- Ember Atoll
+		"rbxassetid://97420410102943",  -- Void Reef
+		"rbxassetid://79479850922486",  -- Arcane Isle
+	},
+	IslandMusicVolume = 0.35,
 	-- Nihal's mining sound: upload "Mining sound effect SFX" to Roblox, then paste its ID here, e.g. "rbxassetid://1234567890"
 	Mine = "",
 	MinePitch = {0.98, 1.02}, -- every hit picks a random pitch between these
@@ -71,15 +85,19 @@ C.Sounds = {
 	LevelUp = "rbxasset://sounds/electronicpingshort.wav",
 }
 
--- ===== Pickaxes (Level = player level needed to buy; Island = which island its stand is on) =====
+-- ===== Pickaxes (Level = player level needed to buy; Island = which island it is hidden on) =====
 C.Pickaxes = {
 	{Name = "Wooden Pickaxe",    Price = 0,        Level = 1,  Power = 10, Luck = 1,   Yield = 1,   Style = "wood",      Color = rgb(150, 110, 70)},
 	{Name = "Stone Pickaxe",     Price = 600,      Level = 4,  Power = 16, Luck = 1.3, Yield = 1.4, Style = "stone",     Color = rgb(130, 130, 135), Island = 1},
 	{Name = "Iron Pickaxe",      Price = 4000,     Level = 10, Power = 24, Luck = 1.8, Yield = 1.9, Style = "iron",      Color = rgb(205, 208, 215), Island = 2},
-	{Name = "Golden Pickaxe",    Price = 25000,    Level = 18, Power = 34, Luck = 2.5, Yield = 2.4, Style = "gold",      Color = rgb(255, 205, 70), Island = 3},
-	{Name = "Diamond Pickaxe",   Price = 150000,   Level = 30, Power = 48, Luck = 4,   Yield = 3,   Style = "diamond",   Color = rgb(170, 215, 238), Island = 4},
-	{Name = "Mythril Pickaxe",   Price = 900000,   Level = 45, Power = 66, Luck = 7,   Yield = 4,   Style = "mythril",   Color = rgb(160, 130, 255), Accent = rgb(150, 110, 255), Island = 5},
-	{Name = "Celestial Pickaxe", Price = 6000000,  Level = 65, Power = 90, Luck = 12,  Yield = 5,   Style = "celestial", Color = rgb(255, 150, 225), Accent = rgb(255, 215, 120), Island = 6},
+	{Name = "Golden Pickaxe",    Price = 25000,    Level = 18, Power = 34, Luck = 2.5, Yield = 2.4, Style = "gold",      Color = rgb(255, 205, 70), Island = 3,
+	 Ability = {Name = "Midas Touch", Desc = "20% chance an ore turns Golden (3x worth)", Mutation = "Golden", Chance = 0.2}},
+	{Name = "Diamond Pickaxe",   Price = 150000,   Level = 30, Power = 48, Luck = 4,   Yield = 3,   Style = "diamond",   Color = rgb(170, 215, 238), Island = 4,
+	 Ability = {Name = "Double Dig", Desc = "25% chance to get double ores", Double = 0.25}},
+	{Name = "Mythical Pickaxe",  Price = 900000,   Level = 45, Power = 66, Luck = 7,   Yield = 4,   Style = "mythril",   Color = rgb(255, 60, 200), Accent = rgb(255, 60, 200), Island = 5, RGB = true,
+	 Ability = {Name = "Mythic Glow", Desc = "Every ore you mine turns Glowing (8x worth)", Mutation = "Glowing", Chance = 1}},
+	{Name = "Celestial Pickaxe", Price = 6000000,  Level = 65, Power = 90, Luck = 12,  Yield = 5,   Style = "celestial", Color = rgb(255, 150, 225), Accent = rgb(255, 215, 120), Island = 6,
+	 Ability = {Name = "Starfall", Desc = "Every ore turns Starlit (12x worth), 25% chance of double", Mutation = "Starlit", Chance = 1, Double = 0.25}},
 }
 
 -- ===== Enchants (bought with coins at any merchant) =====
@@ -144,7 +162,16 @@ local looks = {
 	{Ground = Mat.Slate,      Beach = Mat.Asphalt, Cliff = Mat.Asphalt,   MaxH = 30, Step = 6, Hill = Mat.Slate,      Hills = 7,  HillSize = {15, 35}, Lobes = 6, Font = Enum.Font.SciFi,       FontScale = 1.0},
 	{Ground = Mat.LeafyGrass, Beach = Mat.Sand,    Cliff = Mat.Rock,      MaxH = 24, Step = 6, Hill = Mat.LeafyGrass, Hills = 6,  HillSize = {15, 30}, Lobes = 2, Font = Enum.Font.Fondamento,  FontScale = 1.15},
 }
-for i, isl in C.Islands do isl.Look = looks[i] end
+-- Islands are built from parts (no Roblox terrain): material + colour for the top, the beach and the rock sides
+local partLooks = {
+	{Ground = {Mat.SmoothPlastic, rgb(104, 164, 76)},  Beach = {Mat.Sand, rgb(228, 206, 150)}, Cliff = {Mat.Slate, rgb(128, 124, 118)}, Patch = rgb(78, 130, 58)},
+	{Ground = {Mat.Sand, rgb(236, 212, 160)},          Beach = {Mat.Sand, rgb(242, 224, 178)}, Cliff = {Mat.Sandstone, rgb(200, 165, 118)}, Patch = rgb(96, 150, 70)},
+	{Ground = {Mat.Snow, rgb(238, 245, 252)},          Beach = {Mat.Snow, rgb(214, 230, 244)}, Cliff = {Mat.Slate, rgb(118, 124, 136)}},
+	{Ground = {Mat.Basalt, rgb(66, 56, 52)},           Beach = {Mat.Sand, rgb(92, 82, 78)},    Cliff = {Mat.Basalt, rgb(46, 40, 38)}, Patch = rgb(40, 34, 32)},
+	{Ground = {Mat.Slate, rgb(86, 62, 122)},           Beach = {Mat.Asphalt, rgb(56, 46, 78)}, Cliff = {Mat.Slate, rgb(56, 42, 82)}},
+	{Ground = {Mat.SmoothPlastic, rgb(118, 100, 176)}, Beach = {Mat.Sand, rgb(226, 212, 192)}, Cliff = {Mat.Slate, rgb(108, 98, 130)}, Patch = rgb(90, 72, 150)},
+}
+for i, isl in C.Islands do isl.Look = looks[i]; isl.Look.Parts = partLooks[i] end
 -- Terrain colors (each material is only used as ground on one island, so recoloring is safe)
 C.TerrainColors = {
 	[Mat.Slate] = rgb(85, 60, 120), [Mat.Asphalt] = rgb(45, 35, 65), [Mat.LeafyGrass] = rgb(110, 95, 170),

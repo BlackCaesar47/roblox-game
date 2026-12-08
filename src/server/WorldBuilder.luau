@@ -1,12 +1,13 @@
 -- ModuleScript (ServerScriptService.Server.WorldBuilder)
--- Builds the ocean, the islands (terrain), landmarks, rock nodes, merchants, docks and lighting.
+-- Builds the ocean, the islands, landmarks, rock nodes, merchants, docks and lighting.
+-- The islands are made of normal parts (low-poly triangles), NOT Roblox terrain. Only the sea is terrain water.
 --
 -- BUILD IT INTO YOUR PLACE (so you can see and edit everything in Studio):
 --   1. Rojo connected, NOT playing. View tab -> Command Bar.
 --   2. Paste this and press Enter:   require(game.ServerScriptService.Server.WorldBuilder).Build()
 --   3. Wait until Output says "World built". Then File -> Save (or Publish).
 -- After that the game uses YOUR saved world and never rebuilds it. Edit it freely.
--- Running Build() again throws away the world (and terrain) and makes a fresh one.
+-- Running Build() again throws away the world and makes a fresh one.
 local RS, CS, Lighting = game:GetService("ReplicatedStorage"), game:GetService("CollectionService"), game:GetService("Lighting")
 local Shared = RS:WaitForChild("Shared")
 local C = require(Shared:WaitForChild("MiningConfig"))
@@ -74,16 +75,132 @@ function M.Build()
 	end end
 	task.wait()
 
-	-- ===== Ground height (islands are terrain now, so everything is placed on the real ground) =====
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Include
-	rayParams.FilterDescendantsInstances = {T}
-	rayParams.IgnoreWater = true
-	local function groundY(x, z)
-		local hit = workspace:Raycast(V3(x, 400, z), V3(0, -460, 0), rayParams)
-		return hit and hit.Position.Y or nil
-	end
+	-- ===== Ground height: each island has a height function; everything is placed on it =====
+	local curHeight = function() return nil end
+	local function groundY(x, z) return curHeight(x, z) end
 	local function onGround(p) return V3(p.X, groundY(p.X, p.Z) or 4, p.Z) end
+
+	-- ===== Low-poly building blocks =====
+	-- A triangle made of two WedgeParts. "inside" is a point the triangle faces away from (its solid side).
+	local nParts = 0
+	local function wedge(parent, color, mat)
+		local w = Instance.new("WedgePart"); w.Anchored = true; w.Color = color; w.Material = mat
+		w.TopSurface, w.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		w.Parent = parent
+		nParts += 1; if nParts % 400 == 0 then task.wait() end
+		return w
+	end
+	local function tri(parent, a, b, c, color, mat, thick, inside)
+		thick = thick or 1
+		local n = (b - a):Cross(c - a); if n.Magnitude < 1e-3 then return end
+		n = n.Unit
+		local mid = (a + b + c) / 3
+		inside = inside or (mid - V3(0, 10, 0))
+		if n:Dot(mid - inside) < 0 then n = -n end
+		local ab, ac, bc = b - a, c - a, c - b
+		local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+		if abd > acd and abd > bcd then c, a = a, c
+		elseif acd > bcd and acd > abd then a, b = b, a end
+		ab, ac, bc = b - a, c - a, c - b
+		local right = ac:Cross(ab).Unit
+		local up = bc:Cross(right).Unit
+		local back = bc.Unit
+		local height = math.abs(ab:Dot(up))
+		local shift = -n * (thick / 2) -- so the outside face sits exactly on the triangle
+		local d1, d2 = math.abs(ab:Dot(back)), math.abs(ac:Dot(back))
+		if height > 0.05 and d1 > 0.05 then
+			local w1 = wedge(parent, color, mat); w1.Size = V3(thick, height, d1); w1.CFrame = CFrame.fromMatrix((a + b) / 2 + shift, right, up, back)
+		end
+		if height > 0.05 and d2 > 0.05 then
+			local w2 = wedge(parent, color, mat); w2.Size = V3(thick, height, d2); w2.CFrame = CFrame.fromMatrix((a + c) / 2 + shift, -right, up, -back)
+		end
+	end
+	local function shade(c, k) return c:Lerp(k > 0 and Color3.new(1, 1, 1) or Color3.new(0, 0, 0), math.abs(k)) end
+	local function jitterCol(c, amt) return shade(c, rng:NextNumber(-amt, amt)) end
+	-- a cone (sides = how many faces), base centre -> tip
+	local function cone(parent, base, radius, h, sides, color, mat, rot)
+		local tip = base + V3(0, h, 0)
+		rot = rot or rng:NextNumber(0, 6.28)
+		local ring = {}
+		for k = 1, sides do local a = rot + k / sides * math.pi * 2; ring[k] = base + V3(math.cos(a) * radius, 0, math.sin(a) * radius) end
+		for k = 1, sides do tri(parent, tip, ring[k], ring[k % sides + 1], jitterCol(color, 0.05), mat, 0.4, base + V3(0, h * 0.3, 0)) end
+		return ring
+	end
+	-- a faceted low-poly rock sitting on the ground (cap = colour of the top, e.g. snow)
+	local function lowRock(parent, base, s, color, mat, cap)
+		local m = Instance.new("Model"); m.Name = "Rock"; m.Parent = parent
+		local k = rng:NextInteger(6, 8)
+		local rot = rng:NextNumber(0, 6.28)
+		local h = s * rng:NextNumber(0.55, 0.9)
+		local stretch = rng:NextNumber(0.8, 1.3)
+		local top = base + V3(rng:NextNumber(-0.12, 0.12) * s, h, rng:NextNumber(-0.12, 0.12) * s)
+		local up, low = {}, {}
+		for j = 1, k do
+			local a = rot + j / k * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+			local r1, r2 = s * 0.5 * rng:NextNumber(0.5, 0.72), s * 0.5 * rng:NextNumber(0.85, 1.1)
+			local ux, uz = math.cos(a) * r1 * stretch, math.sin(a) * r1
+			local lx, lz = math.cos(a) * r2 * stretch, math.sin(a) * r2
+			up[j] = base + V3(ux, h * rng:NextNumber(0.6, 0.78), uz)
+			low[j] = V3(base.X + lx, (groundY(base.X + lx, base.Z + lz) or base.Y) - 0.8, base.Z + lz)
+		end
+		local inside = base + V3(0, h * 0.35, 0)
+		for j = 1, k do
+			local j2 = j % k + 1
+			tri(m, top, up[j], up[j2], cap or jitterCol(shade(color, 0.08), 0.05), cap and Mat.Snow or mat, 0.6, inside)
+			tri(m, up[j], low[j], low[j2], jitterCol(color, 0.06), mat, 0.6, inside)
+			tri(m, up[j], low[j2], up[j2], jitterCol(color, 0.06), mat, 0.6, inside)
+		end
+		return m
+	end
+	-- a floating rock (pointy top and bottom)
+	local function floatRock(parent, c, s, color, mat)
+		local m = Instance.new("Model"); m.Name = "FloatingRock"; m.Parent = parent
+		local k = rng:NextInteger(5, 7)
+		local top, bot = c + V3(0, s * 0.45, 0), c - V3(0, s * rng:NextNumber(0.7, 1.1), 0)
+		local ring = {}
+		for j = 1, k do local a = j / k * math.pi * 2 + rng:NextNumber(-0.2, 0.2); local r = s * 0.5 * rng:NextNumber(0.8, 1.1); ring[j] = c + V3(math.cos(a) * r, rng:NextNumber(-1, 1), math.sin(a) * r) end
+		for j = 1, k do
+			local j2 = j % k + 1
+			tri(m, top, ring[j], ring[j2], jitterCol(shade(color, 0.1), 0.05), mat, 0.6, c)
+			tri(m, bot, ring[j], ring[j2], jitterCol(color, 0.06), mat, 0.6, c)
+		end
+		return m
+	end
+	-- a flat patch with an uneven outline that follows the ground (grass patches like the reference)
+	local function patch(parent, center, s, color, mat)
+		local k = rng:NextInteger(6, 9)
+		local cy = (groundY(center.X, center.Z) or center.Y) + 0.35
+		local c = V3(center.X, cy, center.Z)
+		local ring = {}
+		for j = 1, k do
+			local a = j / k * math.pi * 2 + rng:NextNumber(-0.25, 0.25); local r = s * rng:NextNumber(0.6, 1)
+			local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
+			ring[j] = V3(x, (groundY(x, z) or cy) + 0.35, z)
+		end
+		for j = 1, k do tri(parent, c, ring[j], ring[j % k + 1], color, mat, 0.5) end
+	end
+	-- a low-poly mountain/volcano: rings of points going up, returns the rings
+	local function mountain(parent, at, rings, sides, colorAt, mat, inside)
+		local pts = {}
+		local rot = rng:NextNumber(0, 6.28)
+		for ri, rg in rings do
+			pts[ri] = {}
+			for k = 1, sides do
+				local a = rot + k / sides * math.pi * 2 + rng:NextNumber(-0.12, 0.12)
+				local r = rg.r * rng:NextNumber(1 - (rg.jit or 0.12), 1 + (rg.jit or 0.12))
+				pts[ri][k] = at + V3(math.cos(a) * r, rg.y + rng:NextNumber(-1, 1) * (rg.yj or 2), math.sin(a) * r)
+			end
+		end
+		for ri = 1, #rings - 1 do
+			for k = 1, sides do
+				local k2 = k % sides + 1
+				local a, b, c, d = pts[ri][k], pts[ri][k2], pts[ri + 1][k2], pts[ri + 1][k]
+				tri(parent, a, b, c, colorAt(ri, (a.Y + b.Y + c.Y) / 3), mat, 1.5, inside)
+				tri(parent, a, c, d, colorAt(ri, (a.Y + c.Y + d.Y) / 3), mat, 1.5, inside)
+			end
+		end
+		return pts
+	end
 
 	-- ===== Scenery pieces =====
 	local function palm(parent, base, h)
@@ -104,11 +221,17 @@ function M.Build()
 			b.Shape = Enum.PartType.Ball
 		end
 	end
-	local function pine(parent, base, h)
-		D("Trunk", V3(h, 1.2, 1.2), CF(base + V3(0, h / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), rgb(95, 70, 50), Mat.Wood, parent)
-		for k = 0, 2 do
-			local d = 9 - k * 2.8
-			D("Tier", V3(3, d, d), CF(base + V3(0, h * 0.45 + k * 3.2, 0)) * CFrame.Angles(0, 0, math.pi / 2), k == 2 and rgb(235, 245, 255) or rgb(40, 95, 70), Mat.Grass, parent)
+	local function pine(parent, base, h) -- smooth low-poly snowy pine, like Nihal's Frostpeak picture
+		D("Trunk", V3(h * 0.4, 1.1, 1.1), CF(base + V3(0, h * 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2), rgb(95, 68, 48), Mat.Wood, parent).Shape = Enum.PartType.Cylinder
+		local green, snow = rgb(48, 112, 72):Lerp(rgb(70, 140, 80), rng:NextNumber()), rgb(242, 247, 252)
+		local tiers = rng:NextInteger(3, 4)
+		local rot = rng:NextNumber(0, 6.28)
+		for k = 0, tiers - 1 do
+			local f = 1 - k / (tiers + 0.6)
+			local y = h * 0.22 + k * h * 0.2
+			local r, th = h * 0.36 * f, h * 0.34
+			cone(parent, base + V3(0, y, 0), r, th * 0.9, 6, green, Mat.SmoothPlastic, rot + k * 0.4)            -- green rim
+			cone(parent, base + V3(0, y + 0.5, 0), r * 0.9, th * 0.92, 6, snow, Mat.SmoothPlastic, rot + k * 0.4) -- snow on top
 		end
 	end
 	local function deadTree(parent, base, h)
@@ -126,12 +249,36 @@ function M.Build()
 			s.Transparency = 0.15; if k == 1 then glow(s, color, 14, 1) end
 		end
 	end
-	local function mushroom(parent, base, h)
-		D("Stem", V3(h, 2, 2), CF(base + V3(0, h / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), rgb(235, 225, 210), Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
-		local capCol = ({rgb(170, 90, 255), rgb(90, 200, 255), rgb(255, 110, 200)})[rng:NextInteger(1, 3)]
-		local cap = D("Cap", V3(h * 0.9, h * 0.45, h * 0.9), CF(base + V3(0, h, 0)), capCol, Mat.SmoothPlastic, parent); cap.Shape = Enum.PartType.Ball
-		for k = 1, 4 do D("Spot", V3(0.9, 0.9, 0.9), CF(base + V3(math.cos(k * 1.6) * h * 0.28, h + h * 0.16, math.sin(k * 1.6) * h * 0.28)), rgb(255, 255, 255), Mat.Neon, parent).Shape = Enum.PartType.Ball end
-		glow(cap, capCol, 16, 0.8)
+	local function mushroom(parent, base, h) -- like Nihal's picture: spotted dome cap, pale stem with a ring
+		local capCol = ({rgb(220, 40, 40), rgb(60, 120, 235), rgb(150, 70, 220), rgb(70, 190, 80), rgb(245, 205, 40)})[rng:NextInteger(1, 5)]
+		local stem = rgb(232, 222, 200)
+		D("Stem", V3(h * 0.55, 2.2, 2.2), CF(base + V3(0, h * 0.27, 0)) * CFrame.Angles(0, 0, math.pi / 2), stem, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
+		D("Stem", V3(h * 0.5, 1.7, 1.7), CF(base + V3(0, h * 0.7, 0)) * CFrame.Angles(0, 0, math.pi / 2), stem, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
+		D("Ring", V3(0.35, 3.6, 3.6), CF(base + V3(0, h * 0.62, 0)) * CFrame.Angles(0, 0, math.pi / 2), shade(stem, -0.05), Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
+		-- dome cap: top point, a middle ring and a wide rim
+		local cy, R, k = h * 0.95, h * 0.55, 9
+		local top = base + V3(0, cy + h * 0.42, 0)
+		local mid, rim = {}, {}
+		for j = 1, k do
+			local a = j / k * math.pi * 2
+			mid[j] = base + V3(math.cos(a) * R * 0.72, cy + h * 0.3, math.sin(a) * R * 0.72)
+			rim[j] = base + V3(math.cos(a) * R, cy, math.sin(a) * R)
+		end
+		local inside = base + V3(0, cy + h * 0.05, 0)
+		for j = 1, k do
+			local j2 = j % k + 1
+			tri(parent, top, mid[j], mid[j2], capCol, Mat.SmoothPlastic, 0.4, inside)
+			tri(parent, mid[j], rim[j], rim[j2], shade(capCol, -0.08), Mat.SmoothPlastic, 0.4, inside)
+			tri(parent, mid[j], rim[j2], mid[j2], shade(capCol, -0.08), Mat.SmoothPlastic, 0.4, inside)
+		end
+		D("Gills", V3(0.4, R * 1.95, R * 1.95), CF(base + V3(0, cy - 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2), stem, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
+		-- white spots on the cap
+		for _ = 1, 7 do
+			local a, up = rng:NextNumber(0, 6.28), rng:NextNumber(0.15, 0.85)
+			local p = top:Lerp(base + V3(math.cos(a) * R * 0.9, cy + 0.3, math.sin(a) * R * 0.9), up)
+			local sp = D("Spot", V3(0.3, rng:NextNumber(1, 1.8), 0), CFrame.lookAt(p, p + (p - inside).Unit) * CFrame.Angles(0, math.pi / 2, 0), rgb(255, 255, 255), Mat.SmoothPlastic, parent)
+			sp.Size = V3(0.3, sp.Size.Y, sp.Size.Y); sp.Shape = Enum.PartType.Cylinder
+		end
 	end
 	local function campfire(parent, pos)
 		for k = 1, 5 do D("Log", V3(2.6, 0.5, 0.5), CF(pos) * CFrame.Angles(0, k * 1.25, 0.2), rgb(90, 60, 40), Mat.Wood, parent) end
@@ -171,16 +318,18 @@ function M.Build()
 
 	-- ===== Landmarks (at = ground position under the landmark) =====
 	local landmarks = {}
-	landmarks[1] = function(f, at) -- lighthouse on a rocky hill
-		T:FillBall(at + V3(0, -10, 0), 30, Mat.Rock)
-		local top = groundY(at.X, at.Z) or at.Y
-		local b = V3(at.X, top, at.Z)
+	landmarks[1] = function(f, at) -- lighthouse on a pile of big rocks
+		for k = 1, 5 do
+			local a = k / 5 * math.pi * 2
+			lowRock(f, at + V3(math.cos(a) * 14, 0, math.sin(a) * 14), rng:NextNumber(14, 22), rgb(128, 124, 118), Mat.Slate)
+		end
+		local b = at + V3(0, 1, 0)
 		for k = 0, 5 do cyl(f, "Lighthouse", 14 - k, 8, b + V3(0, 4 + k * 8, 0), k % 2 == 0 and rgb(240, 240, 240) or rgb(210, 60, 60), Mat.SmoothPlastic) end
 		local lamp = P("Lamp", V3(6, 6, 6), CF(b + V3(0, 54, 0)), rgb(255, 230, 150), Mat.Neon, f); lamp.Shape = Enum.PartType.Ball; glow(lamp, rgb(255, 230, 150), 60, 3)
 	end
 	landmarks[2] = function(f, at) -- giant clam in a lagoon, coral arches
-		T:FillCylinder(CF(at + V3(0, -1, 0)), 8, 45, Mat.Water)
-		T:FillCylinder(CF(at + V3(0, -6, 0)), 2, 45, Mat.Sand)
+		local water = cyl(f, "Lagoon", 90, 1, at + V3(0, 0.6, 0), rgb(70, 190, 210), Mat.Glass); water.Transparency = 0.35; water.CanCollide = false
+		cyl(f, "LagoonSand", 98, 0.6, at + V3(0, 0.2, 0), rgb(242, 224, 178), Mat.Sand)
 		P("Clam", V3(30, 8, 26), CF(at + V3(0, 1, 0)), rgb(235, 200, 215), Mat.SmoothPlastic, f)
 		P("ClamTop", V3(30, 3, 26), CF(at + V3(0, 10, 8)) * CFrame.Angles(math.rad(-40), 0, 0), rgb(235, 200, 215), Mat.SmoothPlastic, f)
 		local pearl = P("Pearl", V3(8, 8, 8), CF(at + V3(0, 8, 0)), rgb(255, 250, 255), Mat.Glass, f); pearl.Shape = Enum.PartType.Ball; glow(pearl, rgb(200, 255, 255), 30, 2)
@@ -190,24 +339,46 @@ function M.Build()
 			P("Coral", V3(20, 3, 3), CF(c + V3(0, 21, 0)), rgb(255, 120, 150), Mat.SmoothPlastic, f)
 		end
 	end
-	landmarks[3] = function(f, at) -- snowy mountain (terrain) + frozen lake
-		for k = 0, 8 do T:FillCylinder(CF(at + V3(0, 6 + k * 11, 0)), 12, 80 - k * 8.5, k >= 5 and Mat.Snow or Mat.Rock) end
-		T:FillBall(at + V3(0, 100, 0), 14, Mat.Snow)
-		local lake = at + V3(130, 0, -50)
-		T:FillCylinder(CF(lake + V3(0, 0.5, 0)), 3, 45, Mat.Ice)
+	landmarks[3] = function(f, at) -- low-poly snowy mountain + frozen lake
+		local rock, snow = rgb(110, 116, 128), rgb(240, 246, 252)
+		mountain(f, at, {
+			{r = 105, y = -4, jit = 0.18}, {r = 80, y = 30, jit = 0.2, yj = 6}, {r = 50, y = 62, jit = 0.22, yj = 6},
+			{r = 22, y = 92, jit = 0.25, yj = 5}, {r = 1, y = 112, jit = 0, yj = 0},
+		}, 9, function(ri, y) return y > 58 and jitterCol(snow, 0.03) or jitterCol(rock, 0.07) end, Mat.Slate, at + V3(0, 30, 0))
+		local lake = onGround(at + V3(150, 0, -40))
+		local ice = cyl(f, "FrozenLake", 80, 0.8, lake + V3(0, 0.3, 0), rgb(175, 220, 245), Mat.Ice); ice.Transparency = 0.15
 	end
-	landmarks[4] = function(f, at) -- volcano (terrain) with a lava crater and lava rivers
-		for k = 0, 8 do T:FillCylinder(CF(at + V3(0, 6 + k * 12, 0)), 13, 85 - k * 8.5, Mat.Basalt) end
-		T:FillCylinder(CF(at + V3(0, 104, 0)), 14, 16, Mat.Air)
-		T:FillCylinder(CF(at + V3(0, 96, 0)), 2, 16, Mat.CrackedLava)
-		local lava = cyl(f, "Lava", 30, 1, at + V3(0, 98, 0), rgb(255, 90, 20), Mat.Neon); glow(lava, rgb(255, 100, 30), 60, 3)
-		local smoke = Instance.new("Smoke", lava); smoke.Size, smoke.RiseVelocity, smoke.Color, smoke.Opacity = 25, 12, rgb(60, 55, 55), 0.25
-		for k = 1, 5 do
-			local a = k * 1.25
-			T:FillBlock(CF(at + V3(math.cos(a) * 120, 3.5, math.sin(a) * 120)) * CFrame.Angles(0, -a, 0), V3(70, 2, 8), Mat.CrackedLava)
+	landmarks[4] = function(f, at) -- low-poly volcano with glowing lava rivers (like the reference)
+		local h = 118
+		local pts = mountain(f, at, {
+			{r = 120, y = -4, jit = 0.15}, {r = 78, y = h * 0.42, jit = 0.15, yj = 6}, {r = 42, y = h * 0.8, jit = 0.15, yj = 5},
+			{r = 24, y = h, jit = 0.1, yj = 3}, {r = 14, y = h - 12, jit = 0.1, yj = 1},
+		}, 10, function(ri, y) return ri == 4 and rgb(60, 30, 25) or jitterCol(rgb(78, 66, 64), 0.1) end, Mat.Basalt, at + V3(0, h * 0.4, 0))
+		local lava = cyl(f, "Lava", 30, 1, at + V3(0, h - 9, 0), rgb(255, 100, 25), Mat.Neon); glow(lava, rgb(255, 110, 30), 70, 3)
+		local smoke = Instance.new("Smoke", lava); smoke.Size, smoke.RiseVelocity, smoke.Color, smoke.Opacity = 30, 14, rgb(60, 55, 55), 0.25
+		local sparks = Instance.new("ParticleEmitter"); sparks.Rate, sparks.Lifetime, sparks.Speed, sparks.SpreadAngle = 40, NumberRange.new(1.5, 3), NumberRange.new(25, 45), Vector2.new(25, 25)
+		sparks.Acceleration, sparks.LightEmission, sparks.Color = V3(0, -25, 0), 1, ColorSequence.new(rgb(255, 200, 80), rgb(255, 80, 20))
+		sparks.Size = NumberSequence.new(0.6, 0); sparks.Parent = lava
+		-- lava rivers running down a few faces, from the rim to the bottom, getting wider
+		for _, k in {1, 4, 6, 9} do
+			local k2 = k % 10 + 1
+			local prev
+			for ri = 4, 1, -1 do
+				local m = (pts[ri][k] + pts[ri][k2]) / 2
+				local out = V3(m.X - at.X, 0, m.Z - at.Z).Unit
+				local p = m + out * 1.2
+				if prev then
+					local len = (p - prev).Magnitude
+					local w = 3 + (4 - ri) * 2.5
+					local seg = P("LavaFlow", V3(w, 1, len + 2), CFrame.lookAt((p + prev) / 2, p), rgb(255, 120, 30), Mat.Neon, f)
+					seg.CanCollide = false
+					if ri == 1 then glow(seg, rgb(255, 120, 40), 30, 1.5) end
+				end
+				prev = p
+			end
 		end
 	end
-	landmarks[5] = function(f, at) -- void portal ring + floating terrain rocks
+	landmarks[5] = function(f, at) -- void portal ring + floating rocks
 		for k = 0, 23 do
 			local a = k / 24 * math.pi * 2
 			P("Portal", V3(4, 4, 6), CF(at + V3(math.cos(a) * 20, 24 + math.sin(a) * 20, 0)) * CFrame.Angles(0, 0, a), rgb(110, 60, 190), Mat.Slate, f)
@@ -215,7 +386,7 @@ function M.Build()
 		local core = D("PortalCore", V3(1, 36, 36), CF(at + V3(0, 24, 0)) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, math.pi / 2), rgb(200, 120, 255), Mat.Neon, f)
 		core.Shape = Enum.PartType.Cylinder; core.Transparency = 0.4; glow(core, rgb(200, 120, 255), 60, 3)
 		for _ = 1, 12 do
-			T:FillBall(at + V3(rng:NextNumber(-160, 160), rng:NextNumber(30, 90), rng:NextNumber(-160, 160)), rng:NextNumber(6, 16), Mat.Slate)
+			floatRock(f, at + V3(rng:NextNumber(-160, 160), rng:NextNumber(30, 90), rng:NextNumber(-160, 160)), rng:NextNumber(10, 26), rgb(70, 50, 105), Mat.Slate)
 		end
 	end
 	landmarks[6] = function(f, at) -- wizard tower
@@ -228,7 +399,10 @@ function M.Build()
 	local decorate = { -- per island: tree builder, how many, and extra scattered details
 		{tree = oak,      trees = 30, extra = function(f, p) if rng:NextNumber() < 0.5 then flowers(f, p) else campfire(f, p + V3(0, 0.3, 0)) end end, extras = 14},
 		{tree = palm,     trees = 30, extra = coral,      extras = 26},
-		{tree = pine,     trees = 40, extra = iceSpike,   extras = 22},
+		{tree = pine,     trees = 30, extra = function(f, p) -- little groups of snow-capped rocks
+			for _ = 1, rng:NextInteger(2, 4) do lowRock(f, onGround(p + V3(rng:NextNumber(-6, 6), 0, rng:NextNumber(-6, 6))), rng:NextNumber(3, 6), rgb(110, 114, 124), Mat.Slate, rgb(244, 248, 252)) end
+			if rng:NextNumber() < 0.3 then iceSpike(f, p) end
+		end, extras = 16},
 		{tree = deadTree, trees = 22, extra = function(f, p) local v = D("Vent", V3(3, 1, 3), CF(p + V3(0, 0.3, 0)), rgb(40, 35, 35), Mat.Basalt, f); local s = Instance.new("Smoke", v); s.Size, s.RiseVelocity, s.Opacity, s.Color = 6, 8, 0.3, rgb(80, 75, 75) end, extras = 14},
 		{tree = function(f, b) spire(f, b, rgb(170, 90, 255)) end, trees = 26, extra = voidCrack, extras = 30},
 		{tree = mushroom, trees = 18, extra = runeCircle, extras = 6},
@@ -238,48 +412,63 @@ function M.Build()
 		local pos, r, look = isl.Pos, isl.Radius, isl.Look
 		local f = Instance.new("Folder"); f.Name = isl.Name; f.Parent = world
 
-		-- terrain: an irregular, realistic coastline and terraced hills with rock cliffs and grass on top
+		-- ground: an irregular coastline and natural, uneven hills, made of low-poly triangles (parts, no terrain)
 		local seed = i * 17.31
 		local function edgeR(ang) -- how far the coast is in this direction (bumpy, different for every island)
 			local n1 = math.noise(math.cos(ang) * 1.4 + seed, math.sin(ang) * 1.4 - seed, 0.37)
 			local n2 = math.noise(math.cos(ang) * 3.3 - seed, math.sin(ang) * 3.3 + seed, 2.71)
 			return r * (0.86 + n1 * 0.55 + n2 * 0.2)
 		end
-		local CELL, step, maxH = 12, look.Step, look.MaxH
-		local plazaH -- ground height of the flat plaza in the middle
+		local maxH = look.MaxH
+		local plazaH
+		local function smooth(t) t = math.clamp(t, 0, 1); return t * t * (3 - 2 * t) end
 		local function heightAt(x, z)
 			local dx, dz = x - pos.X, z - pos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
-			local e = edgeR(math.atan2(dz, dx))
-			local t = d / e
-			if t >= 1.2 then return nil end
-			if t >= 1 then return 2 - (t - 1) * 55 end -- beach sloping under the sea
-			local hill = maxH * (1 - t) ^ 0.85 * (0.7 + 0.6 * (math.noise(x / 110 + seed, z / 110 - seed, 0.5) + 0.5))
-			hill += 5 * math.noise(x / 37, z / 37, seed)
-			local land = 4 + math.max(0, hill)
-			land = 4 + math.floor((land - 4) / step) * step -- terraces
-			if t > 0.86 then land = math.min(land, 2 + (1 - t) * 30) end -- sandy beach band
+			local t = d / edgeR(math.atan2(dz, dx))
+			if t >= 1 then return math.max(-14, 1.5 - (t - 1) * 70) end -- beach sloping under the sea
+			local hill = maxH * (1 - t) ^ 0.9 * (0.5 + 1.0 * (math.noise(x / 120 + seed, z / 120 - seed, 0.5) + 0.5))
+			hill += 7 * math.noise(x / 45, z / 45, seed) + 3 * math.noise(x / 17, z / 17, seed + 3)
+			local land = 3 + math.max(0, hill)
+			if t > 0.8 then land = land + (1.5 - land) * smooth((t - 0.8) / 0.2) end -- sandy beach band
+			if plazaH then
+				if d < 70 then land = plazaH elseif d < 115 then land = plazaH + (land - plazaH) * smooth((d - 70) / 45) end -- flat plaza
+			end
 			return land
 		end
-		plazaH = heightAt(pos.X + 0.01, pos.Z)
-		local count = 0
-		for x = pos.X - r * 1.45, pos.X + r * 1.45, CELL do
-			for z = pos.Z - r * 1.45, pos.Z + r * 1.45, CELL do
-				local h = heightAt(x, z)
-				if h then
-					local dc = math.sqrt((x - pos.X) ^ 2 + (z - pos.Z) ^ 2)
-					if dc < 75 then h = plazaH end -- flat plaza
-					local top = h
-					local beach = top < 4.5
-					local bottom = -24
-					if beach then
-						T:FillBlock(CF(x, (bottom + top) / 2, z), V3(CELL, top - bottom, CELL), look.Beach)
-					else
-						T:FillBlock(CF(x, (bottom + top - 4) / 2, z), V3(CELL, top - 4 - bottom, CELL), look.Cliff) -- rock walls
-						T:FillBlock(CF(x, top - 2, z), V3(CELL, 4, CELL), look.Ground)                          -- grass (etc.) on top
-					end
-					count += 1
-					if count % 300 == 0 then task.wait() end
+		plazaH = math.max(3, heightAt(pos.X + 0.01, pos.Z))
+		curHeight = function(x, z)
+			local dx, dz = x - pos.X, z - pos.Z
+			if dx * dx + dz * dz > (r * 2) ^ 2 then return nil end
+			return heightAt(x, z)
+		end
+		local groundF = Instance.new("Folder"); groundF.Name = "Ground"; groundF.Parent = f
+		CS:AddTag(groundF, "IslandGround")
+		local pl = look.Parts
+		local G = 34
+		local n = math.ceil(r * 1.45 / G)
+		local verts = {}
+		for ix = -n, n do
+			verts[ix] = {}
+			for iz = -n, n do
+				local jx = math.noise(ix * 0.73 + seed, iz * 0.61, 7.7) * G * 0.45
+				local jz = math.noise(ix * 0.57, iz * 0.69 - seed, 3.3) * G * 0.45
+				local x, z = pos.X + ix * G + jx, pos.Z + iz * G + jz
+				if math.abs(ix * G) < 70 and math.abs(iz * G) < 70 then x, z = pos.X + ix * G, pos.Z + iz * G end
+				verts[ix][iz] = V3(x, heightAt(x, z), z)
+			end
+		end
+		local function face(a, b, c)
+			local avg = (a.Y + b.Y + c.Y) / 3
+			local nrm = (b - a):Cross(c - a).Unit; if nrm.Y < 0 then nrm = -nrm end
+			local kind = avg < 2.4 and pl.Beach or (nrm.Y < 0.82 and pl.Cliff or pl.Ground)
+			tri(groundF, a, b, c, jitterCol(kind[2], 0.035), kind[1], 2)
+		end
+		for ix = -n, n - 1 do
+			for iz = -n, n - 1 do
+				local a, b, c, d = verts[ix][iz], verts[ix + 1][iz], verts[ix + 1][iz + 1], verts[ix][iz + 1]
+				if math.max(a.Y, b.Y, c.Y, d.Y) > -1.5 then
+					if (ix + iz) % 2 == 0 then face(a, b, c); face(a, c, d) else face(a, b, d); face(b, c, d) end
 				end
 			end
 		end
@@ -296,14 +485,19 @@ function M.Build()
 		local function freeSpot(minD, maxD)
 			for _ = 1, 25 do
 				local p = islandPoint(minD, maxD)
-				if (p - pos).Magnitude > 80 and (p - landmarkAt).Magnitude > 110 then return p end
+				if (p - pos).Magnitude > 80 and (p - landmarkAt).Magnitude > 135 then return p end
 			end
 			return islandPoint(minD, maxD)
 		end
-		if i == 1 then T:FillCylinder(CF(onGround(freeSpot(0.3, 0.6)) + V3(0, -3, 0)), 6, 22, Mat.Water) end -- a pond
-		if i == 2 then for _ = 1, 4 do T:FillCylinder(CF(onGround(freeSpot(0.25, 0.7)) + V3(0, -3, 0)), 6, rng:NextNumber(18, 32), Mat.Water) end end -- lagoons
-		if i == 4 then for _ = 1, 8 do T:FillCylinder(CF(onGround(freeSpot(0.2, 0.8)) + V3(0, -0.5, 0)), 2, rng:NextNumber(10, 22), Mat.CrackedLava) end end -- lava cracks
-		if i == 3 then for _ = 1, 4 do T:FillCylinder(CF(onGround(freeSpot(0.2, 0.8)) + V3(0, -0.5, 0)), 2, rng:NextNumber(12, 26), Mat.Glacier) end end -- ice patches
+		local function waterDisc(name, at, size, color, mat, transp)
+			local g = onGround(at)
+			local p = cyl(f, name, size, 0.6, g + V3(0, 0.45, 0), color, mat); p.Transparency = transp or 0; p.CanCollide = false
+			return p
+		end
+		if i == 1 then waterDisc("Pond", freeSpot(0.3, 0.6), 44, rgb(70, 160, 200), Mat.Glass, 0.3) end
+		if i == 2 then for _ = 1, 4 do waterDisc("Lagoon", freeSpot(0.25, 0.7), rng:NextNumber(36, 64), rgb(70, 200, 210), Mat.Glass, 0.3) end end
+		if i == 4 then for _ = 1, 8 do glow(waterDisc("LavaPool", freeSpot(0.2, 0.8), rng:NextNumber(14, 30), rgb(255, 110, 30), Mat.Neon), rgb(255, 110, 30), 20, 1) end end
+		if i == 3 then for _ = 1, 4 do waterDisc("IcePatch", freeSpot(0.2, 0.8), rng:NextNumber(24, 50), rgb(180, 220, 245), Mat.Ice, 0.1) end end
 
 		local function group(name, parent) local m = Instance.new("Model"); m.Name = name; m.Parent = parent; return m end
 		local function folder(name) local x = Instance.new("Folder"); x.Name = name; x.Parent = f; return x end
@@ -314,13 +508,20 @@ function M.Build()
 		local deco = decorate[i]
 		local function onLand(p) local y = groundY(p.X, p.Z); return y and y > 1.5 and V3(p.X, y, p.Z) or nil end
 		local rocksF, treesF, detailsF = folder("Rocks"), folder("Trees"), folder("Details")
-		for _ = 1, 16 do
-			local g = onLand(freeSpot(0.1, 0.85))
+		-- rocks of all sizes: small ones, boulders and a few huge outcrops (snow on top at Frostpeak)
+		local rockCol, rockMat = pl.Cliff[2]:Lerp(rgb(128, 124, 118), 0.4), pl.Cliff[1]
+		local snowCap = i == 3 and rgb(244, 248, 252) or nil
+		for k = 1, 26 do
+			local g = onLand(freeSpot(0.1, 0.88))
 			if g then
-				local s = rng:NextNumber(4, 10)
-				local b = P("Boulder", V3(s, s * 0.8, s * 1.1), CF(g + V3(0, s * 0.1, 0)) * CFrame.Angles(rng:NextNumber(0, 1), rng:NextNumber(0, 6), 0), rgb(120, 118, 115):Lerp(isl.Crystal, 0.15), Mat.Rock, rocksF)
-				b.Shape = Enum.PartType.Ball
+				local s = k <= 5 and rng:NextNumber(20, 36) or (k <= 14 and rng:NextNumber(8, 16) or rng:NextNumber(3, 7))
+				lowRock(rocksF, g, s, rockCol, rockMat, snowCap)
 			end
+		end
+		-- flat grass patches with uneven edges, like the reference
+		if pl.Patch then
+			local pf = folder("Patches")
+			for _ = 1, 18 do local g = onLand(freeSpot(0.12, 0.85)); if g then patch(pf, g, rng:NextNumber(8, 20), jitterCol(pl.Patch, 0.06), Mat.Grass) end end
 		end
 		for _ = 1, deco.trees do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.tree(group("Tree", treesF), g, rng:NextNumber(11, 17)) end end
 		for _ = 1, deco.extras do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.extra(group("Detail", detailsF), g) end end

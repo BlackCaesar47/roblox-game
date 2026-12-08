@@ -155,6 +155,10 @@ local function pickaxeCard(d, i, p, inShop)
 	U.viewport(pic, Models.Pickaxe(p), equipped)
 	text(t, {Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(12, 130), Text = p.Name, Font = Enum.Font.GothamBold, TextSize = 15})
 	text(t, {Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(12, 152), Text = ("⚔ %d    🍀 x%.1f    ⛏ x%.1f"):format(p.Power, p.Luck, p.Yield), TextColor3 = Th.Dim, TextSize = 12})
+	if p.Ability then
+		text(t, {Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(12, 188), Text = "✨ " .. p.Ability.Name .. ": " .. p.Ability.Desc, TextColor3 = Th.Accent, TextSize = 11,
+			TextWrapped = true, TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top})
+	end
 	local canLevel = d.Level >= p.Level
 	text(t, {Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(12, 170),
 		Text = owned and "Owned" or (("Level %d  ·  $%s"):format(p.Level, C.Fmt(p.Price))), TextColor3 = owned and Th.Accent or (canLevel and Th.Dim or Th.Bad), TextSize = 12})
@@ -165,14 +169,14 @@ local function pickaxeCard(d, i, p, inShop)
 	elseif inShop then
 		local ok = canLevel and d.Coins >= p.Price
 		button(holder, canLevel and ("Buy  $" .. C.Short(p.Price)) or ("Needs Lv " .. p.Level), ok and "primary" or "muted", w, function() act("BuyPickaxe", i) end)
-	else button(holder, "Stand on " .. (p.Island and C.Islands[p.Island].Name or "?"), "muted", w) end
+	else button(holder, "Hidden on " .. (p.Island and C.Islands[p.Island].Name or "?"), "muted", w) end
 end
 
 -- ===== PICKAXES =====
 renderers.Pickaxes = function(d)
 	title.Text = "Pickaxes"
 	setTabs({"All pickaxes"})
-	grid(190, 262)
+	grid(190, 290)
 	for i, p in C.Pickaxes do pickaxeCard(d, i, p, false) end
 end
 

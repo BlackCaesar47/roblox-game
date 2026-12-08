@@ -30,7 +30,7 @@ local function updateClock()
 	local night = t < 6 or t >= 18.5
 	icon.Text = (id == "Clear" and night) and w.NightIcon or w.Icon
 	local left = (RS:GetAttribute("WeatherEnds") or 0) - os.time()
-	wname.Text = w.Name .. (id ~= "Clear" and w.Mutation and (" · " .. C.Mutations[w.Mutation].Mult .. "x ores possible") or "") .. (night and " · Night" or "")
+	wname.Text = w.Name .. (id ~= "Clear" and w.Mutation and (" · ores can be worth " .. C.Mutations[w.Mutation].Mult .. "x") or "") .. (night and " · Night" or "")
 	wname.TextColor3 = id == "Clear" and Th.Dim or C.Mutations[w.Mutation].Color
 	if id ~= "Clear" and left > 0 then wname.Text ..= (" · %d:%02d"):format(left // 60, left % 60) end
 end
@@ -127,6 +127,25 @@ local arrive = new("TextLabel", {Size = UDim2.fromOffset(700, 90), AnchorPoint =
 local tagline = new("TextLabel", {Size = UDim2.fromOffset(700, 30), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.16), BackgroundTransparency = 1,
 	Text = "", TextColor3 = Th.Text, TextScaled = true, TextStrokeTransparency = 0.5, TextTransparency = 1}, gui)
 local currentIsland
+-- ===== Island music: each island has its own soft looping track (IDs in MiningConfig > Sounds > IslandMusic) =====
+local tracks, playing = {}, nil
+local function setIslandMusic(i)
+	if i == playing then return end
+	if playing and tracks[playing] then
+		local old = tracks[playing]
+		TS:Create(old, TweenInfo.new(2), {Volume = 0}):Play()
+		task.delay(2.1, function() if old.Volume < 0.01 then old:Pause() end end)
+	end
+	playing = i
+	local id = i and C.Sounds.IslandMusic and C.Sounds.IslandMusic[i]
+	if id and id ~= "" then
+		local snd = tracks[i]
+		if not snd then snd = new("Sound", {SoundId = id, Looped = true, Volume = 0, Name = "IslandMusic" .. i}, SoundService); tracks[i] = snd end
+		if not snd.IsPlaying then snd:Resume() end
+		if not snd.IsPlaying then snd:Play() end
+		TS:Create(snd, TweenInfo.new(2), {Volume = C.Sounds.IslandMusicVolume or 0.35}):Play()
+	end
+end
 task.spawn(function()
 	while true do
 		task.wait(1)
@@ -153,6 +172,7 @@ task.spawn(function()
 				end)
 			end
 			currentIsland = here or currentIsland
+			setIslandMusic(here)
 		end
 	end
 end)
@@ -188,18 +208,10 @@ task.spawn(function()
 	end
 end)
 
--- ===== Pickaxe stands: the pickaxe on top slowly spins and bobs (only on your screen) =====
+-- ===== RGB glow: the Mythical pickaxe and Glowing ores cycle through the rainbow =====
 local CS, RunService = game:GetService("CollectionService"), game:GetService("RunService")
 RunService.RenderStepped:Connect(function()
-	local t = os.clock()
-	local cam = workspace.CurrentCamera
-	for _, top in CS:GetTagged("PickaxeStand") do
-		local stand = top.Parent
-		local show = stand and stand:FindFirstChild("Display")
-		local off = stand and stand:GetAttribute("DisplayOffset")
-		local baseCF = off and top.CFrame * off
-		if show and baseCF and cam and (top.Position - cam.CFrame.Position).Magnitude < 150 then
-			show:PivotTo(baseCF * CFrame.new(0, math.sin(t * 1.6) * 0.3, 0) * CFrame.Angles(0, 0, math.rad(20)) * CFrame.Angles(0, t * 0.9, 0) * CFrame.Angles(0, 0, math.rad(-20)))
-		end
-	end
+	local c = Color3.fromHSV((os.clock() * 0.25) % 1, 0.8, 1)
+	for _, p in CS:GetTagged("RGB") do if p:IsA("BasePart") then p.Color = c end end
+	for _, p in CS:GetTagged("RGBLight") do local l = p:FindFirstChildOfClass("PointLight"); if l then l.Color = c end end
 end)

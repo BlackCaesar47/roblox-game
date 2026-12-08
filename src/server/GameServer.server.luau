@@ -262,6 +262,14 @@ local function breakNode(plr, node, d, isl)
 	local o = C.OreInfo[node:GetAttribute("Ore")]
 	local n = math.floor(pick.Yield) + (math.random() < pick.Yield % 1 and 1 or 0)
 	local mut = mutationNow()
+	-- pickaxe ability: turns the ore into a better mutation (keeps the weather one if that is worth more) and/or doubles it
+	local ab = pick.Ability
+	if ab and ab.Mutation and math.random() < (ab.Chance or 1) then
+		local cur = mut and C.Mutations[mut]
+		if not cur or C.Mutations[ab.Mutation].Mult > cur.Mult then mut = ab.Mutation end
+		if (ab.Chance or 1) < 1 then notify(plr, "✨ " .. ab.Name .. "!", C.Mutations[ab.Mutation].Color) end
+	end
+	if ab and ab.Double and math.random() < ab.Double then n *= 2; notify(plr, "⛏ " .. ab.Name .. "! Double ores", rgb(150, 220, 255)) end
 	addItem(plr, C.ItemKey("ore", o.Name, mut), n)
 	addXP(plr, C.XPForOre(o.Value) * n)
 	local label = (n > 1 and (n .. "x ") or "+1 ") .. C.ItemName(C.ItemKey("ore", o.Name, mut))
@@ -472,10 +480,11 @@ end)
 -- ===== Island events =====
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Include
-groundParams.FilterDescendantsInstances = {workspace.Terrain}
+groundParams.FilterDescendantsInstances = {} -- set to the island ground parts each time (islands are parts now)
 groundParams.IgnoreWater = true
 -- a random spot on dry land of the island, returned at ground height
 local function islandSpot(isl, minF, maxF)
+	groundParams.FilterDescendantsInstances = CS:GetTagged("IslandGround")
 	for _ = 1, 30 do
 		local a, r = math.random() * math.pi * 2, isl.Radius * (minF + math.random() * (maxF - minF))
 		local p = isl.Pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
