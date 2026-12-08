@@ -152,8 +152,7 @@ local function breakEffects(node, mine)
 	if not node or not node.Parent then return end
 	local col = crystalColor(node)
 	burst(node.Position + Vector3.new(0, node.Size.Y * 0.3, 0), col, 45, 38, 0.6, true)
-	sfx(C.Sounds.Break, node.Position, 0.8, 1)
-	mineSound(node.Position, 1)
+	sfx(C.Sounds.Break, node.Position, 1, 1) -- Nihal's ore-break sound
 	if bars[node] then bars[node].gui.Enabled = false end
 	if mine then camShake(0.7) end
 end

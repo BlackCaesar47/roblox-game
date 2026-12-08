@@ -75,11 +75,11 @@ C.Sounds = {
 	},
 	IslandMusicVolume = 0.35,
 	-- Nihal's mining sound: upload "Mining sound effect SFX" to Roblox, then paste its ID here, e.g. "rbxassetid://1234567890"
-	Mine = "",
+	Mine = "rbxassetid://113576521958678", -- Nihal's swing sound: plays on every MINE click / pickaxe hit
 	MinePitch = {0.98, 1.02}, -- every hit picks a random pitch between these
 	Swing = "rbxasset://sounds/swordslash.wav",
 	Hit = "rbxasset://sounds/collide.wav",
-	Break = "rbxasset://sounds/glassbreak.wav",
+	Break = "rbxassetid://125583665364037", -- Nihal's sound for when the ore finally breaks
 	Rare = "rbxasset://sounds/electronicpingshort.wav",
 	Click = "rbxasset://sounds/button.wav",
 	LevelUp = "rbxasset://sounds/electronicpingshort.wav",
