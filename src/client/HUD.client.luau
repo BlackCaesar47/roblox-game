@@ -156,3 +156,34 @@ task.spawn(function()
 		end
 	end
 end)
+
+-- ===== Island names floating in the sky (seen from the sea once you leave an island) =====
+local nameFolder = Instance.new("Folder"); nameFolder.Name = "IslandNames"; nameFolder.Parent = workspace
+local skyNames = {}
+for i, isl in C.Islands do
+	local anchor = Instance.new("Part")
+	anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch, anchor.Transparency = true, false, false, false, 1
+	anchor.Size = Vector3.one; anchor.Position = isl.Pos + Vector3.new(0, 150 + isl.Radius * 0.15, 0); anchor.Parent = nameFolder
+	local look = isl.Look
+	local bb = new("BillboardGui", {Size = UDim2.new(isl.Radius * 0.9 * look.FontScale, 0, isl.Radius * 0.24 * look.FontScale, 0), LightInfluence = 0,
+		MaxDistance = 9000, AlwaysOnTop = false, Enabled = false}, anchor)
+	new("TextLabel", {Size = UDim2.fromScale(1, 0.72), BackgroundTransparency = 1, Text = isl.Name, Font = look.Font, TextScaled = true,
+		TextColor3 = isl.Crystal:Lerp(Color3.new(1, 1, 1), 0.45), TextStrokeTransparency = 0.3}, bb)
+	new("TextLabel", {Size = UDim2.fromScale(1, 0.26), Position = UDim2.fromScale(0, 0.74), BackgroundTransparency = 1, Text = isl.Tagline, Font = look.Font, TextScaled = true,
+		TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.5}, bb)
+	skyNames[i] = bb
+end
+task.spawn(function()
+	while true do
+		local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		for i, isl in C.Islands do
+			local show = true
+			if root then
+				local flat = Vector3.new(root.Position.X - isl.Pos.X, 0, root.Position.Z - isl.Pos.Z)
+				show = flat.Magnitude > isl.Radius * 1.1 -- hide the name while you are standing on that island
+			end
+			skyNames[i].Enabled = show
+		end
+		task.wait(0.5)
+	end
+end)

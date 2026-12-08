@@ -142,7 +142,7 @@ local function hitEffects(node, dmg, mine)
 	local top = node.Position + Vector3.new(0, node.Size.Y * 0.35, 0)
 	burst(top, col, 12, 22, 0.35, false)
 	flash(node); shakeNode(node)
-	mineSound(top, 0.8) -- (the old "boom" hit sound is gone)
+	if not mine then mineSound(top, 0.8) end -- your own clicks already played it
 	if dmg then popNumber(top + Vector3.new(0, 1.5, 0), "-" .. dmg, Color3.fromRGB(255, 230, 140)) end
 	showBar(node)
 	if mine then camShake(0.25) end
@@ -179,32 +179,95 @@ local function nearestNode(root)
 	return best
 end
 
+-- ===== MINE buttons (like Fisch's "shake"): click a rock, then click the MINE button that pops up around the screen =====
 local lastSwing, hooked = 0, setmetatable({}, {__mode = "k"})
+local session = nil -- {node, tool, outline}
+local mineGui = new("ScreenGui", {Name = "MineButtons", ResetOnSpawn = false, IgnoreGuiInset = true}, plr:WaitForChild("PlayerGui"))
+local mineBtn = new("TextButton", {Size = UDim2.fromOffset(96, 96), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false,
+	BackgroundColor3 = U.Theme.Accent, Text = "MINE", TextColor3 = U.Theme.OnAccent, Font = Enum.Font.GothamBlack, TextSize = 22, AutoButtonColor = false}, mineGui)
+corner(mineBtn, 48)
+new("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 3, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, mineBtn)
+local mineScale = new("UIScale", {Scale = 1}, mineBtn)
+local hint = new("TextLabel", {Size = UDim2.fromOffset(300, 24), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 120), BackgroundTransparency = 1, Visible = false,
+	Text = "Click MINE!", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 18, TextStrokeTransparency = 0.4}, mineGui)
+
+local function endSession()
+	if session and session.outline then session.outline:Destroy() end
+	session = nil
+	mineBtn.Visible = false; hint.Visible = false
+end
+local function showButton()
+	if not session then return end
+	-- a new random spot in the middle area of the screen
+	mineBtn.Position = UDim2.fromScale(0.3 + math.random() * 0.4, 0.3 + math.random() * 0.35)
+	mineScale.Scale = 0.2
+	mineBtn.Visible = true
+	TS:Create(mineScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+end
+local function startSession(node, tool)
+	endSession()
+	local outline = Instance.new("Highlight"); outline.Adornee = node; outline.FillTransparency = 1; outline.OutlineColor = U.Theme.Accent; outline.Parent = fxFolder
+	session = {node = node, tool = tool, outline = outline}
+	hint.Visible = true
+	showButton()
+end
+
+mineBtn.Activated:Connect(function()
+	local s = session; if not s then return end
+	local char = plr.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local node = s.node
+	if not root or not node.Parent or node:GetAttribute("Broken") or s.tool.Parent ~= char then endSession() return end
+	if (node.Position - root.Position).Magnitude > node.Size.Magnitude / 2 + 14 then endSession(); U.toast("Too far from the rock", U.Theme.Bad) return end
+	local d = U.Data
+	local cd = C.Cooldown(d and d.Ench.Speed or 0)
+	if os.clock() - lastSwing < cd then return end
+	lastSwing = os.clock()
+	hint.Visible = false
+	-- press animation, then hide until the swing cooldown is over
+	TS:Create(mineScale, TweenInfo.new(0.08), {Scale = 0.8}):Play()
+	task.delay(0.08, function() mineBtn.Visible = false end)
+	local look = Vector3.new(node.Position.X, root.Position.Y, node.Position.Z)
+	if (look - root.Position).Magnitude > 0.5 then root.CFrame = CFrame.lookAt(root.Position, look) end
+	mineSound(root.Position, 0.6) -- every click plays the mining sound
+	task.spawn(swingArm, char)
+	task.delay(0.22, function() R.Swing:FireServer(node) end) -- counts when the pickaxe lands
+	task.delay(math.max(cd, 0.3), function() if session == s then showButton() end end)
+end)
+
 local function hookTool(tool)
 	if hooked[tool] then return end
 	hooked[tool] = true
-	tool.Activated:Connect(function() -- one click = one swing
+	tool.Activated:Connect(function() -- clicking a rock starts mining it
 		local char = plr.Character
 		if tool.Parent ~= char then return end
-		local d = U.Data
-		if os.clock() - lastSwing < C.Cooldown(d and d.Ench.Speed or 0) then return end
-		lastSwing = os.clock()
 		local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
 		local node = nearestNode(root)
-		if node then -- turn to face the rock
-			local look = Vector3.new(node.Position.X, root.Position.Y, node.Position.Z)
-			if (look - root.Position).Magnitude > 0.5 then root.CFrame = CFrame.lookAt(root.Position, look) end
+		if not node then
+			if os.clock() - lastSwing > 0.4 then lastSwing = os.clock(); task.spawn(swingArm, char) end -- swing at the air
+			return
 		end
-		sfx(C.Sounds.Swing, root.Position, 0.45, 1.1)
-		task.spawn(swingArm, char)
-		if node then task.delay(0.22, function() R.Swing:FireServer(node) end) end -- counts when the pickaxe lands
+		if not session or session.node ~= node then startSession(node, tool) end
 	end)
+	tool.Unequipped:Connect(function() if session and session.tool == tool then endSession() end end)
 end
 local function onChar(char)
+	endSession()
 	char.ChildAdded:Connect(function(c) if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end)
 	for _, c in char:GetChildren() do if c:IsA("Tool") and c.Name == "Pickaxe" then hookTool(c) end end
 end
 plr.CharacterAdded:Connect(onChar); if plr.Character then onChar(plr.Character) end
+-- stop when you walk away or the rock is gone
+task.spawn(function()
+	while true do
+		task.wait(0.3)
+		local s = session
+		if s then
+			local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			if not root or not s.node.Parent or s.node:GetAttribute("Broken") or (s.node.Position - root.Position).Magnitude > s.node.Size.Magnitude / 2 + 16 then endSession() end
+		end
+	end
+end)
 
 Fx.OnClientEvent:Connect(function(kind, who, node, dmg)
 	local mine = who == plr
@@ -213,6 +276,7 @@ Fx.OnClientEvent:Connect(function(kind, who, node, dmg)
 		hitEffects(node, dmg, mine)
 	elseif kind == "break" then
 		breakEffects(node, mine)
+		if session and session.node == node then endSession() end
 	elseif kind == "impact" then -- meteor landing
 		if node then
 			burst(node.Position, Color3.fromRGB(255, 140, 50), 70, 60, 0.9, true)
