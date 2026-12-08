@@ -73,10 +73,10 @@ setProgress(0.15, "Connecting...")
 if not game:IsLoaded() then game.Loaded:Wait() end
 setProgress(0.4, "Building the islands...")
 local world = workspace:WaitForChild("MiningWorld", 60)
-while world and not world:GetAttribute("Ready") and os.clock() - start < 60 do task.wait(0.2) end
+while world and not world:GetAttribute("Ready") and os.clock() - start < 150 do task.wait(0.2) end
 setProgress(0.7, "Polishing the pickaxes...")
 RS:WaitForChild("MiningRemotes", 30)
-while not plr.Character and os.clock() - start < 60 do task.wait(0.2) end
+while not plr.Character and os.clock() - start < 150 do task.wait(0.2) end
 setProgress(1, "Ready!")
 while os.clock() - start < 3 do task.wait(0.1) end
 task.wait(0.4)

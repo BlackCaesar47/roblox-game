@@ -137,12 +137,12 @@ C.Islands = {
 -- How each island looks: its own ground, beach, hills, coastline, font and text size.
 local Mat = Enum.Material
 local looks = {
-	{Ground = Mat.Grass,      Beach = Mat.Sand,    Hill = Mat.Grass,      Hills = 12, HillSize = {18, 42}, Lobes = 3, Font = Enum.Font.FredokaOne,  FontScale = 1.0},
-	{Ground = Mat.Sand,       Beach = Mat.Sand,    Hill = Mat.Sand,       Hills = 9,  HillSize = {14, 30}, Lobes = 5, Font = Enum.Font.LuckiestGuy, FontScale = 1.1},
-	{Ground = Mat.Snow,       Beach = Mat.Glacier, Hill = Mat.Snow,       Hills = 16, HillSize = {25, 60}, Lobes = 2, Font = Enum.Font.Michroma,    FontScale = 0.85},
-	{Ground = Mat.Basalt,     Beach = Mat.Rock,    Hill = Mat.Basalt,     Hills = 10, HillSize = {20, 50}, Lobes = 4, Font = Enum.Font.Bangers,     FontScale = 1.25},
-	{Ground = Mat.Slate,      Beach = Mat.Asphalt, Hill = Mat.Slate,      Hills = 7,  HillSize = {15, 35}, Lobes = 6, Font = Enum.Font.SciFi,       FontScale = 1.0},
-	{Ground = Mat.LeafyGrass, Beach = Mat.Sand,    Hill = Mat.LeafyGrass, Hills = 6,  HillSize = {15, 30}, Lobes = 2, Font = Enum.Font.Fondamento,  FontScale = 1.15},
+	{Ground = Mat.Grass,      Beach = Mat.Sand,    Cliff = Mat.Rock,      MaxH = 36, Step = 6, Hill = Mat.Grass,      Hills = 12, HillSize = {18, 42}, Lobes = 3, Font = Enum.Font.FredokaOne,  FontScale = 1.0},
+	{Ground = Mat.Sand,       Beach = Mat.Sand,    Cliff = Mat.Sandstone, MaxH = 18, Step = 4, Hill = Mat.Sand,       Hills = 9,  HillSize = {14, 30}, Lobes = 5, Font = Enum.Font.LuckiestGuy, FontScale = 1.1},
+	{Ground = Mat.Snow,       Beach = Mat.Glacier, Cliff = Mat.Rock,      MaxH = 44, Step = 6, Hill = Mat.Snow,       Hills = 16, HillSize = {25, 60}, Lobes = 2, Font = Enum.Font.Michroma,    FontScale = 0.85},
+	{Ground = Mat.Basalt,     Beach = Mat.Rock,    Cliff = Mat.Basalt,    MaxH = 28, Step = 6, Hill = Mat.Basalt,     Hills = 10, HillSize = {20, 50}, Lobes = 4, Font = Enum.Font.Bangers,     FontScale = 1.25},
+	{Ground = Mat.Slate,      Beach = Mat.Asphalt, Cliff = Mat.Asphalt,   MaxH = 30, Step = 6, Hill = Mat.Slate,      Hills = 7,  HillSize = {15, 35}, Lobes = 6, Font = Enum.Font.SciFi,       FontScale = 1.0},
+	{Ground = Mat.LeafyGrass, Beach = Mat.Sand,    Cliff = Mat.Rock,      MaxH = 24, Step = 6, Hill = Mat.LeafyGrass, Hills = 6,  HillSize = {15, 30}, Lobes = 2, Font = Enum.Font.Fondamento,  FontScale = 1.15},
 }
 for i, isl in C.Islands do isl.Look = looks[i] end
 -- Terrain colors (each material is only used as ground on one island, so recoloring is safe)
