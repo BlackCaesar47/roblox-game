@@ -302,6 +302,62 @@ function M.Boat(style, cf)
 		end end
 		add(V3(W - 1, 0.3, L - 1), CF(0, -0.75, 0), rgb(170, 110, 255), Mat.Neon).Transparency = 0.5
 	end
+	-- Blender rowboat (models/RowBoat.fbx imported into Studio): replaces the look of the row boat.
+	-- The old parts stay as invisible walls/floor so the physics and the seat work exactly the same.
+	if style == "row" and game:GetService("RunService"):IsServer() then
+		local SS = game:GetService("ServerStorage")
+		local t = SS:FindFirstChild("RowBoat", true) or workspace:FindFirstChild("RowBoat")
+		if t and t.Parent == workspace then t.Parent = SS end
+		if t then
+			local looks = {
+				Hull = {rgb(92, 60, 40), Mat.WoodPlanks}, Gunwale = {rgb(120, 82, 55), Mat.Wood}, Floor = {rgb(150, 108, 70), Mat.WoodPlanks},
+				Ribs = {rgb(80, 52, 34), Mat.Wood}, Benches = {rgb(135, 95, 60), Mat.Wood}, Oars = {rgb(160, 120, 80), Mat.Wood},
+				LanternFrame = {rgb(40, 38, 36), Mat.Metal}, LanternGlass = {rgb(255, 225, 160), Mat.Glass}, LanternFlame = {rgb(255, 190, 90), Mat.Neon},
+			}
+			local vis = t:Clone(); vis.Name = "BoatLook"
+			local bow, spot
+			for _, d in vis:GetDescendants() do
+				if d:IsA("BasePart") then
+					local key = d.Name:match("^%a+") or d.Name
+					local lk = looks[key]
+					if d:FindFirstChildOfClass("SurfaceAppearance") then d:FindFirstChildOfClass("SurfaceAppearance"):Destroy() end
+					if lk then d.Color, d.Material = lk[1], lk[2] end
+					if key == "LanternGlass" then d.Transparency = 0.35 end
+					if key == "LanternFlame" then light(d, rgb(255, 200, 120), 22, 1.6) end
+					if key == "Bow" then bow = d; d.Transparency = 1 elseif key == "SeatSpot" then spot = d; d.Transparency = 1 end
+					d.CanCollide, d.Massless, d.Anchored = false, true, true
+				end
+			end
+			-- hide the old look but keep the invisible hull, sides, seat and motor for physics
+			for _, p in m:GetDescendants() do
+				if p:IsA("BasePart") then
+					if p.Material == Mat.Neon or (p.Size.Z == 6 and p.Size.X == 0.25) then p:Destroy() else p.Transparency = 1 end
+				elseif p:IsA("PointLight") then p:Destroy() end
+			end
+			vis.Parent = m
+			-- turn it so the bow points forward (the boat drives toward -Z of the hull), scale to the hull length
+			local _, size = vis:GetBoundingBox()
+			local len = math.max(size.X, size.Z)
+			if len > 0 then vis:ScaleTo(vis:GetScale() * (L + W * 0.55) / len) end
+			if bow then
+				local c = vis:GetBoundingBox().Position
+				local dir = Vector3.new(bow.Position.X - c.X, 0, bow.Position.Z - c.Z)
+				if dir.Magnitude > 0.01 then
+					local want = (cf.LookVector * Vector3.new(1, 0, 1)).Unit
+					local ang = math.atan2(dir.X, dir.Z) - math.atan2(want.X, want.Z)
+					vis:PivotTo(CFrame.new(c) * CFrame.Angles(0, -ang, 0) * CFrame.new(c):Inverse() * vis:GetPivot())
+				end
+			end
+			local bcf, bsz = vis:GetBoundingBox()
+			local target = (cf * CFrame.new(0, 0, -W * 0.3)).Position - Vector3.new(0, 1.0, 0) -- keel a bit under the water
+			vis:PivotTo(vis:GetPivot() + (target - (bcf.Position - Vector3.new(0, bsz.Y / 2, 0))))
+			if spot then -- move the driver seat onto the middle bench
+				local seat = m:FindFirstChild("Seat")
+				if seat then seat.CFrame = CFrame.new(spot.Position + Vector3.new(0, 0.3, 0)) * cf.Rotation end
+			end
+			for _, d in vis:GetDescendants() do if d:IsA("BasePart") then d.Anchored = false end end
+		end
+	end
 	local wake = Instance.new("ParticleEmitter"); wake.Rate, wake.Lifetime, wake.Speed = 25, NumberRange.new(1, 1.6), NumberRange.new(2, 4)
 	wake.Size = NumberSequence.new(1.4, 3); wake.Transparency = NumberSequence.new(0.35, 1); wake.SpreadAngle = Vector2.new(25, 25)
 	wake.Acceleration = Vector3.new(0, -3, 0); wake.Enabled = false; wake.Name = "Wake"; wake.Parent = motor
