@@ -66,20 +66,20 @@ C.Sounds = {
 	Music = {}, -- e.g. {"rbxassetid://123456789", "rbxassetid://987654321"}
 	-- Nihal's island music: loops softly while you are on that island (same order as C.Islands)
 	IslandMusic = {
-		"rbxassetid://110065156325457", -- Starter Cove
+		"rbxassetid://123975733084187", -- Starter Cove
 		"rbxassetid://128075094623080", -- Coral Isle
-		"rbxassetid://87782409436385",  -- Frostpeak
-		"rbxassetid://117329013669967", -- Ember Atoll
-		"rbxassetid://97420410102943",  -- Void Reef
-		"rbxassetid://79479850922486",  -- Arcane Isle
+		"rbxassetid://113088564791149",  -- Frostpeak
+		"rbxassetid://126941686704490", -- Ember Atoll
+		"rbxassetid://73939818281100",  -- Void Reef
+		"rbxassetid://71749642715748",  -- Arcane Isle
 	},
 	IslandMusicVolume = 0.35,
 	-- Nihal's mining sound: upload "Mining sound effect SFX" to Roblox, then paste its ID here, e.g. "rbxassetid://1234567890"
-	Mine = "rbxassetid://113576521958678", -- Nihal's swing sound: plays on every MINE click / pickaxe hit
+	Mine = "rbxassetid://85272312588806", -- Nihal's swing sound: plays on every MINE click / pickaxe hit
 	MinePitch = {0.98, 1.02}, -- every hit picks a random pitch between these
 	Swing = "rbxasset://sounds/swordslash.wav",
 	Hit = "rbxasset://sounds/collide.wav",
-	Break = "rbxassetid://125583665364037", -- Nihal's sound for when the ore finally breaks
+	Break = "rbxassetid://138583937336667", -- Nihal's sound for when the ore finally breaks
 	Rare = "rbxasset://sounds/electronicpingshort.wav",
 	Click = "rbxasset://sounds/button.wav",
 	LevelUp = "rbxasset://sounds/electronicpingshort.wav",
