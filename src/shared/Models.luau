@@ -252,6 +252,113 @@ end
 
 -- ================= BOATS =================
 -- Returns a model with PrimaryPart "Hull", a VehicleSeat named "Seat" and a part named "Motor".
+-- The row boat look built from parts, copied from the Blender rowboat (same hull shape): overlapping wood planks,
+-- pointed bow, flat stern board, floor boards, ribs, 2 benches, oars, a lantern and a little bell. No import needed.
+local function rowBoatLook(m, cf)
+	local look = Instance.new("Model"); look.Name = "BoatLook"; look.Parent = m
+	local L, KEEL, D = 16.5, -0.6, 3.0
+	local function hw(t) -- half width; t = 0 at the stern, 1 at the bow tip
+		if t < 0.62 then return 3.2 - 0.35 * (1 - t / 0.62) ^ 2 end
+		return 3.2 * math.cos((t - 0.62) / 0.38 * math.pi / 2) ^ 0.85
+	end
+	local function sheer(t) return KEEL + D + 0.55 * t ^ 2.2 end
+	-- a point on the hull side: f = 0 at the top edge, 1 at the bottom
+	local function P(t, f, side) local x = math.max(hw(t), 0.08) * (1 - 0.55 * f ^ 1.6); local y = sheer(t) - (sheer(t) - KEEL) * f
+		return (cf * CFrame.new(side * x, y, L / 2 - t * L - 2.2)).Position end
+	local function piece(name, size, pcf, color, mat)
+		local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = pcf; p.Color = color; p.Material = mat or Mat.WoodPlanks
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.CanCollide, p.Massless = false, true; p.Parent = look; return p
+	end
+	-- a plank stretched across 4 corner points (a = t0 top, b = t1 top, c = t1 bottom, d = t0 bottom)
+	local function plank(name, a, b, c, d, color, thick, mat)
+		local center = (a + b + c + d) / 4
+		local along = ((b + c) / 2 - (a + d) / 2)
+		local up = ((a + b) / 2 - (c + d) / 2)
+		if along.Magnitude < 0.05 or up.Magnitude < 0.05 then return end
+		local nrm = along:Cross(up).Unit
+		local upU = nrm:Cross(along).Unit
+		return piece(name, Vector3.new(thick or 0.28, up.Magnitude + 0.12, along.Magnitude + 0.18), CFrame.fromMatrix(center, nrm, upU), color, mat)
+	end
+	local woods = {rgb(96, 62, 40), rgb(104, 68, 44), rgb(90, 58, 38), rgb(100, 66, 42), rgb(86, 55, 36)}
+	local S, N = 5, 9
+	for side = -1, 1, 2 do
+		for st = 0, S - 1 do
+			local f0, f1 = st / S, (st + 1) / S
+			for i = 0, N - 1 do
+				local t0, t1 = i / N, (i + 1) / N
+				plank("Plank", P(t0, f0, side), P(t1, f0, side), P(t1, f1, side), P(t0, f1, side), woods[st + 1])
+			end
+		end
+		-- gunwale rail along the top edge
+		for i = 0, N - 1 do
+			local t0, t1 = i / N, (i + 1) / N
+			local a, b = P(t0, 0, side) + Vector3.new(0, 0.12, 0), P(t1, 0, side) + Vector3.new(0, 0.12, 0)
+			local mid, dir = (a + b) / 2, (b - a)
+			piece("Rail", Vector3.new(0.42, 0.26, dir.Magnitude + 0.2), CFrame.lookAt(mid, b), rgb(128, 88, 58), Mat.Wood)
+		end
+	end
+	-- bottom boards between the two sides
+	for i = 0, N - 1 do
+		local t0, t1 = i / N, (i + 1) / N
+		plank("Bottom", P(t0, 1, 1), P(t1, 1, 1), P(t1, 1, -1), P(t0, 1, -1), rgb(80, 52, 34), 0.3)
+	end
+	-- stern board (transom), one strip per plank row
+	for st = 0, S - 1 do
+		local f0, f1 = st / S, (st + 1) / S
+		plank("Transom", P(0, f0, -1), P(0, f0, 1), P(0, f1, 1), P(0, f1, -1), woods[st + 1], 0.35)
+	end
+	-- floor boards inside (the floor you stand on)
+	local floorY = 0.75
+	for k = -2, 2 do
+		local x = k * 0.95
+		piece("FloorBoard", Vector3.new(0.85, 0.14, L * 0.62), cf * CFrame.new(x, floorY, L * 0.5 - L * 0.36 - 2.2), rgb(152, 110, 72), Mat.WoodPlanks)
+	end
+	-- ribs up the inside
+	for _, t in {0.14, 0.28, 0.42, 0.56, 0.7} do
+		for side = -1, 1, 2 do
+			local a, b = P(t, 0.05, side), P(t, 0.8, side)
+			local inward = (cf.RightVector * -side) * 0.25
+			piece("Rib", Vector3.new(0.22, 0.22, (b - a).Magnitude), CFrame.lookAt((a + b) / 2 + inward, b + inward), rgb(78, 50, 33), Mat.Wood)
+		end
+	end
+	-- benches
+	local seatSpot
+	for _, t in {0.08, 0.34, 0.62} do
+		local y = sheer(t) - 0.95
+		local w = hw(t) * 2 * 0.92
+		local c = cf * CFrame.new(0, y, L / 2 - t * L - 2.2)
+		piece("Bench", Vector3.new(w, 0.22, 1.2), c, rgb(138, 96, 60), Mat.Wood)
+		piece("BenchPost", Vector3.new(0.3, math.max(y - floorY, 0.2), 0.3), c * CFrame.new(0, -(y - floorY) / 2, 0), rgb(110, 75, 48), Mat.Wood)
+		if t == 0.34 then seatSpot = c.Position end
+	end
+	-- oars resting on the sides
+	for side = -1, 1, 2 do
+		local a, b = (cf * CFrame.new(side * 2.4, 2.0, 3.5)).Position, (cf * CFrame.new(side * 2.9, 2.4, -4.8)).Position
+		piece("Oar", Vector3.new(0.18, 0.18, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), rgb(165, 125, 85), Mat.Wood)
+		piece("OarBlade", Vector3.new(0.1, 0.6, 1.9), CFrame.lookAt(b, b + (b - a).Unit) * CFrame.new(0, 0, -0.9), rgb(165, 125, 85), Mat.Wood)
+	end
+	-- lantern on the right side near the front, like the reference
+	local lt = 0.8
+	local lb = cf * CFrame.new(hw(lt) * 0.78, sheer(lt) + 0.1, L / 2 - lt * L - 2.2)
+	local iron, glassC = rgb(38, 36, 34), rgb(255, 225, 160)
+	piece("LanternBase", Vector3.new(0.9, 0.16, 0.9), lb, iron, Mat.Metal)
+	for _, o in {{-0.32, -0.32}, {0.32, -0.32}, {-0.32, 0.32}, {0.32, 0.32}} do piece("LanternBar", Vector3.new(0.08, 1.2, 0.08), lb * CFrame.new(o[1], 0.68, o[2]), iron, Mat.Metal) end
+	local glass = piece("LanternGlass", Vector3.new(0.6, 1.05, 0.6), lb * CFrame.new(0, 0.66, 0), glassC, Mat.Glass); glass.Transparency = 0.35
+	local flame = piece("LanternFlame", Vector3.new(0.25, 0.4, 0.25), lb * CFrame.new(0, 0.6, 0), rgb(255, 190, 90), Mat.Neon); light(flame, rgb(255, 200, 120), 22, 1.6)
+	piece("LanternTop", Vector3.new(0.8, 0.16, 0.8), lb * CFrame.new(0, 1.3, 0), iron, Mat.Metal)
+	local roof = Instance.new("WedgePart"); roof.Size = Vector3.new(0.75, 0.35, 0.4); roof.CFrame = lb * CFrame.new(0, 1.55, 0.2); roof.Color = iron; roof.Material = Mat.Metal
+	roof.CanCollide, roof.Massless = false, true; roof.Parent = look
+	local roof2 = roof:Clone(); roof2.CFrame = lb * CFrame.new(0, 1.55, -0.2) * CFrame.Angles(0, math.pi, 0); roof2.Parent = look
+	piece("LanternRing", Vector3.new(0.12, 0.35, 0.35), lb * CFrame.new(0, 1.85, 0), iron, Mat.Metal).Shape = Enum.PartType.Cylinder
+	-- a small brass bell on a post at the back left
+	local bb = cf * CFrame.new(-hw(0.06) * 0.8, sheer(0.06), L / 2 - 0.06 * L - 2.2)
+	piece("BellPost", Vector3.new(0.18, 1.6, 0.18), bb * CFrame.new(0, 0.8, 0), rgb(70, 46, 30), Mat.Wood)
+	piece("BellArm", Vector3.new(0.6, 0.14, 0.14), bb * CFrame.new(0.25, 1.55, 0), rgb(70, 46, 30), Mat.Wood)
+	local bell = piece("Bell", Vector3.new(0.5, 0.5, 0.5), bb * CFrame.new(0.5, 1.25, 0), rgb(205, 160, 60), Mat.Metal); bell.Shape = Enum.PartType.Ball
+	return seatSpot
+end
+
 function M.Boat(style, cf)
 	local m = Instance.new("Model"); m.Name = "Boat"
 	local wood, dark, plank, sailC = rgb(105, 70, 45), rgb(70, 45, 30), rgb(185, 145, 100), rgb(245, 235, 215)
@@ -357,6 +464,17 @@ function M.Boat(style, cf)
 			end
 			for _, d in vis:GetDescendants() do if d:IsA("BasePart") then d.Anchored = false end end
 		end
+	end
+	if style == "row" and not m:FindFirstChild("BoatLook") then
+		-- no imported mesh: use the part-built copy of the Blender rowboat. Old look becomes invisible walls/floor.
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") then
+				if p.Material == Mat.Neon or (p.Size.Z == 6 and p.Size.X == 0.25) then p:Destroy() else p.Transparency = 1 end
+			elseif p:IsA("PointLight") then p:Destroy() end
+		end
+		local spot = rowBoatLook(m, cf)
+		local seat = m:FindFirstChild("Seat")
+		if seat and spot then seat.Size = Vector3.new(2.4, 0.2, 1.2); seat.CFrame = CFrame.new(spot + Vector3.new(0, 0.22, 0)) * cf.Rotation end
 	end
 	local wake = Instance.new("ParticleEmitter"); wake.Rate, wake.Lifetime, wake.Speed = 25, NumberRange.new(1, 1.6), NumberRange.new(2, 4)
 	wake.Size = NumberSequence.new(1.4, 3); wake.Transparency = NumberSequence.new(0.35, 1); wake.SpreadAngle = Vector2.new(25, 25)

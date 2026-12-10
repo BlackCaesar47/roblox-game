@@ -9,13 +9,17 @@ local gui = Instance.new("ScreenGui"); gui.Name = "BoatGauge"; gui.ResetOnSpawn 
 gui.Parent = plr:WaitForChild("PlayerGui")
 
 local SIZE = 260
-local holder = Instance.new("Frame"); holder.Size = UDim2.fromOffset(SIZE, SIZE * 0.82); holder.AnchorPoint = Vector2.new(1, 1)
-holder.Position = UDim2.new(1, -24, 1, -24); holder.BackgroundTransparency = 1; holder.ClipsDescendants = true; holder.Parent = gui
+local holder = Instance.new("Frame"); holder.Size = UDim2.fromOffset(SIZE, SIZE); holder.AnchorPoint = Vector2.new(1, 1)
+holder.Position = UDim2.new(1, -24, 1, -24); holder.BackgroundTransparency = 1; holder.ClipsDescendants = false; holder.Parent = gui -- the whole round dial, not cut off
 
 local dial = Instance.new("Frame"); dial.Size = UDim2.fromOffset(SIZE, SIZE); dial.BackgroundColor3 = Color3.fromRGB(58, 62, 68)
 dial.BorderSizePixel = 0; dial.Parent = holder
 Instance.new("UICorner", dial).CornerRadius = UDim.new(1, 0)
-local rim = Instance.new("UIStroke", dial); rim.Color = Color3.fromRGB(28, 30, 33); rim.Thickness = 5
+local rim = Instance.new("UIStroke", dial); rim.Color = Color3.fromRGB(28, 30, 33); rim.Thickness = 6; rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+local rim2 = Instance.new("Frame"); rim2.AnchorPoint = Vector2.new(0.5, 0.5); rim2.Position = UDim2.fromScale(0.5, 0.5); rim2.Size = UDim2.new(1, 14, 1, 14)
+rim2.BackgroundColor3 = Color3.fromRGB(150, 156, 166); rim2.ZIndex = 0; rim2.Parent = holder -- soft silver outer ring
+Instance.new("UICorner", rim2).CornerRadius = UDim.new(1, 0)
+dial.ZIndex = 1
 local grad = Instance.new("UIGradient", dial) -- a little light from the top, like the reference
 grad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 195, 205)); grad.Rotation = 90
 
