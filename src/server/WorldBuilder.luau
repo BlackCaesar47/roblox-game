@@ -129,7 +129,52 @@ function M.Build()
 		return ring
 	end
 	-- a faceted low-poly rock sitting on the ground (cap = colour of the top, e.g. snow)
+	-- ===== Blender models (IslandModels.fbx, imported into Studio) =====
+	-- If a Model called "IslandModels" is in ServerStorage (or Workspace), trees, rocks and the volcano use those
+	-- smooth meshes. If it isn't there, the old part-built versions are used instead.
+	local SS = game:GetService("ServerStorage")
+	local pack = SS:FindFirstChild("IslandModels") or workspace:FindFirstChild("IslandModels")
+	if pack and pack.Parent == workspace then pack.Parent = SS end -- keep the originals out of the map
+	local palette = {
+		Stem = {rgb(232, 222, 200)}, Ring = {rgb(225, 214, 190)}, Gills = {rgb(214, 200, 178)}, Spots = {rgb(255, 255, 255)},
+		Cap = {rgb(220, 40, 40)}, Trunk = {rgb(110, 80, 55), Mat.Wood}, Leaves = {rgb(48, 112, 72)}, Snow = {rgb(242, 247, 252), Mat.Snow},
+		Rock = {rgb(120, 122, 128), Mat.Slate}, Lava = {rgb(255, 110, 25), Mat.Neon}, LavaPool = {rgb(255, 120, 30), Mat.Neon},
+		Coconuts = {rgb(90, 62, 40)},
+	}
+	local noCollide = {Leaves = true, Snow = true, Spots = true, Lava = true, LavaPool = true, Coconuts = true, Gills = true}
+	-- clone a model from the pack, colour it, scale it to "height" and stand it on "base". over = {Cap = colour, Rock = {colour, material}, ...}
+	local function placeMesh(name, parent, base, height, over)
+		local t = pack and pack:FindFirstChild(name, true)
+		if not t then return nil end
+		local m = t:Clone()
+		if m:IsA("BasePart") then local w = Instance.new("Model"); w.Name = name; m.Parent = w; m = w end
+		m.Name = name
+		for _, d in m:GetDescendants() do
+			if d:IsA("BasePart") then
+				local key = d.Name:match("^%a+") or d.Name
+				local pal = palette[key]
+				local o = over and over[key]
+				if o then pal = typeof(o) == "Color3" and {o, pal and pal[2]} or o end
+				if pal then d.Color = pal[1]; if pal[2] then d.Material = pal[2] end end
+				if d:FindFirstChildOfClass("SurfaceAppearance") then d:FindFirstChildOfClass("SurfaceAppearance"):Destroy() end
+				d.Anchored = true
+				d.CanCollide = not noCollide[key]
+				pcall(function() d.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition end)
+			end
+		end
+		m.Parent = parent
+		local _, size = m:GetBoundingBox()
+		if size.Y > 0 then m:ScaleTo(m:GetScale() * height / size.Y) end
+		m:PivotTo(CFrame.new(m:GetPivot().Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		local cf, sz = m:GetBoundingBox()
+		local bottom = cf.Position - V3(0, sz.Y / 2, 0)
+		m:PivotTo(m:GetPivot() + (base - V3(0, height * 0.03, 0) - bottom))
+		return m
+	end
+
 	local function lowRock(parent, base, s, color, mat, cap)
+		local mm = placeMesh((cap and "SnowRock" or "Rock") .. rng:NextInteger(1, 3), parent, base, s * 0.7, {Rock = {color, mat}})
+		if mm then return mm end
 		local m = Instance.new("Model"); m.Name = "Rock"; m.Parent = parent
 		local k = rng:NextInteger(6, 8)
 		local rot = rng:NextNumber(0, 6.28)
@@ -206,6 +251,7 @@ function M.Build()
 
 	-- ===== Scenery pieces =====
 	local function palm(parent, base, h)
+		if placeMesh("PalmTree", parent, base, h * 1.25) then return end
 		local a, lean = rng:NextNumber(0, 6.28), rng:NextNumber(0.08, 0.25)
 		local top = base + V3(math.cos(a) * h * lean, h, math.sin(a) * h * lean)
 		local len = (top - base).Magnitude
@@ -224,6 +270,7 @@ function M.Build()
 		end
 	end
 	local function pine(parent, base, h) -- smooth low-poly snowy pine, like Nihal's Frostpeak picture
+		if placeMesh("SnowPine", parent, base, h * rng:NextNumber(1.3, 1.8), {Leaves = rgb(48, 112, 72):Lerp(rgb(70, 140, 80), rng:NextNumber())}) then return end
 		D("Trunk", V3(h * 0.4, 1.1, 1.1), CF(base + V3(0, h * 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2), rgb(95, 68, 48), Mat.Wood, parent).Shape = Enum.PartType.Cylinder
 		local green, snow = rgb(48, 112, 72):Lerp(rgb(70, 140, 80), rng:NextNumber()), rgb(242, 247, 252)
 		local tiers = rng:NextInteger(3, 4)
@@ -253,6 +300,7 @@ function M.Build()
 	end
 	local function mushroom(parent, base, h) -- like Nihal's picture: spotted dome cap, pale stem with a ring
 		local capCol = ({rgb(220, 40, 40), rgb(60, 120, 235), rgb(150, 70, 220), rgb(70, 190, 80), rgb(245, 205, 40)})[rng:NextInteger(1, 5)]
+		if placeMesh("MushroomTree", parent, base, h * rng:NextNumber(1.2, 1.7), {Cap = capCol}) then return end
 		local stem = rgb(232, 222, 200)
 		D("Stem", V3(h * 0.55, 2.2, 2.2), CF(base + V3(0, h * 0.27, 0)) * CFrame.Angles(0, 0, math.pi / 2), stem, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
 		D("Stem", V3(h * 0.5, 1.7, 1.7), CF(base + V3(0, h * 0.7, 0)) * CFrame.Angles(0, 0, math.pi / 2), stem, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Cylinder
@@ -362,6 +410,19 @@ function M.Build()
 	end
 	landmarks[4] = function(f, at) -- low-poly volcano with glowing lava rivers (like the reference)
 		local h = 118
+		local vm = placeMesh("Volcano", f, at - V3(0, 3, 0), h)
+		if vm then -- the Blender volcano: add the glow, smoke and sparks at the crater
+			local cf, sz = vm:GetBoundingBox()
+			local top = cf.Position + V3(0, sz.Y / 2 - 10, 0)
+			local fx = P("CraterGlow", V3(20, 1, 20), CF(top), rgb(255, 100, 25), Mat.Neon, f); fx.Transparency = 1; fx.CanCollide = false
+			glow(fx, rgb(255, 110, 30), 70, 3)
+			local smoke = Instance.new("Smoke", fx); smoke.Size, smoke.RiseVelocity, smoke.Color, smoke.Opacity = 30, 14, rgb(60, 55, 55), 0.25
+			local sparks = Instance.new("ParticleEmitter"); sparks.Rate, sparks.Lifetime, sparks.Speed, sparks.SpreadAngle = 40, NumberRange.new(1.5, 3), NumberRange.new(25, 45), Vector2.new(25, 25)
+			sparks.Acceleration, sparks.LightEmission, sparks.Color = V3(0, -25, 0), 1, ColorSequence.new(rgb(255, 200, 80), rgb(255, 80, 20))
+			sparks.Size = NumberSequence.new(0.6, 0); sparks.Parent = fx
+			for _, d in vm:GetDescendants() do if d:IsA("BasePart") and d.Name:match("^Lava") then glow(d, rgb(255, 120, 40), 40, 1.5) end end
+			return
+		end
 		local pts = mountain(f, at, {
 			{r = 120, y = -4, jit = 0.15}, {r = 78, y = h * 0.42, jit = 0.15, yj = 6}, {r = 42, y = h * 0.8, jit = 0.15, yj = 5},
 			{r = 24, y = h, jit = 0.1, yj = 3}, {r = 14, y = h - 12, jit = 0.1, yj = 1},
