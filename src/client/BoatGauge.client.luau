@@ -39,7 +39,7 @@ end
 
 -- R (reverse) light where the P was
 local R = Instance.new("TextLabel"); R.AnchorPoint = Vector2.new(0.5, 0.5); R.Size = UDim2.fromOffset(30, 30); R.BackgroundTransparency = 1
-R.Position = at(SIZE * 0.3, 52); R.Text = "R"; R.Font = Enum.Font.GothamBlack; R.TextSize = 28; R.Parent = dial
+R.Position = at(SIZE * 0.24, 50); R.Text = "R"; R.Font = Enum.Font.GothamBlack; R.TextSize = 28; R.Parent = dial
 local rGlow = Instance.new("UIStroke", R); rGlow.Color = Color3.fromRGB(255, 160, 60); rGlow.Thickness = 0
 local function setR(on)
 	R.TextColor3 = on and Color3.fromRGB(255, 120, 30) or Color3.fromRGB(90, 70, 55)
