@@ -128,6 +128,15 @@ local tagline = new("TextLabel", {Size = UDim2.fromOffset(700, 30), AnchorPoint 
 	Text = "", TextColor3 = Th.Text, TextScaled = true, TextStrokeTransparency = 0.5, TextTransparency = 1}, gui)
 local currentIsland
 -- ===== Island music: each island has its own soft looping track (IDs in MiningConfig > Sounds > IslandMusic) =====
+-- ===== Island look: a light colour touch per island (Frostpeak less washed out, Void Reef less dark, Coral brighter) =====
+local tone = Instance.new("ColorCorrectionEffect"); tone.Name = "IslandTone"; tone.Parent = game:GetService("Lighting")
+local tones = { -- {brightness, contrast, saturation}
+	{0, 0.04, 0.06}, {0.02, 0.05, 0.16}, {-0.03, 0.16, 0.12}, {0, 0.06, 0.06}, {0.09, 0.06, 0.04}, {0.03, 0.05, 0.1},
+}
+local function setIslandTone(i)
+	local t = i and tones[i] or {0, 0, 0}
+	TS:Create(tone, TweenInfo.new(2.5), {Brightness = t[1], Contrast = t[2], Saturation = t[3]}):Play()
+end
 local tracks, playing = {}, nil
 local function setIslandMusic(i)
 	if i == playing then return end
@@ -185,6 +194,7 @@ task.spawn(function()
 			end
 			currentIsland = here or currentIsland
 			setIslandMusic(here)
+			setIslandTone(here)
 		end
 	end
 end)

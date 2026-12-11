@@ -165,10 +165,10 @@ local looks = {
 -- Islands are built from parts (no Roblox terrain): material + colour for the top, the beach and the rock sides
 local partLooks = {
 	{Ground = {Mat.SmoothPlastic, rgb(104, 164, 76)},  Beach = {Mat.Sand, rgb(228, 206, 150)}, Cliff = {Mat.Slate, rgb(128, 124, 118)}, Patch = rgb(78, 130, 58)},
-	{Ground = {Mat.Sand, rgb(236, 212, 160)},          Beach = {Mat.Sand, rgb(242, 224, 178)}, Cliff = {Mat.Sandstone, rgb(200, 165, 118)}, Patch = rgb(96, 150, 70)},
+	{Ground = {Mat.Grass, rgb(104, 178, 92)},          Beach = {Mat.Sand, rgb(244, 226, 180)}, Cliff = {Mat.Sandstone, rgb(205, 170, 122)}, Patch = rgb(78, 160, 80)}, -- tropical, not desert
 	{Ground = {Mat.Snow, rgb(238, 245, 252)},          Beach = {Mat.Snow, rgb(214, 230, 244)}, Cliff = {Mat.Slate, rgb(118, 124, 136)}},
 	{Ground = {Mat.Basalt, rgb(66, 56, 52)},           Beach = {Mat.Sand, rgb(92, 82, 78)},    Cliff = {Mat.Basalt, rgb(46, 40, 38)}, Patch = rgb(40, 34, 32)},
-	{Ground = {Mat.Slate, rgb(86, 62, 122)},           Beach = {Mat.Asphalt, rgb(56, 46, 78)}, Cliff = {Mat.Slate, rgb(56, 42, 82)}},
+	{Ground = {Mat.Slate, rgb(108, 84, 152)},          Beach = {Mat.Asphalt, rgb(76, 64, 104)}, Cliff = {Mat.Slate, rgb(76, 60, 108)}}, -- a bit brighter
 	{Ground = {Mat.SmoothPlastic, rgb(118, 100, 176)}, Beach = {Mat.Sand, rgb(226, 212, 192)}, Cliff = {Mat.Slate, rgb(108, 98, 130)}, Patch = rgb(90, 72, 150)},
 }
 for i, isl in C.Islands do isl.Look = looks[i]; isl.Look.Parts = partLooks[i] end

@@ -487,17 +487,17 @@ function M.Build()
 		end
 	end
 	-- glowing crystals sticking out of the ground
-	local function crystalCluster(parent, at, size, onTop)
+	local function crystalCluster(parent, at, size, onTop, cols, mat)
 		size = size or 1
-		local cols = {rgb(255, 90, 40), rgb(255, 150, 50), rgb(255, 60, 70)}
+		cols = cols or {rgb(255, 90, 40), rgb(255, 150, 50), rgb(255, 60, 70)}
 		for k = 1, rng:NextInteger(4, 7) do
 			local h = rng:NextNumber(3, 8) * size
 			local spot = at + V3(rng:NextNumber(-2.5, 2.5), 0, rng:NextNumber(-2.5, 2.5)) * size
 			local base = onTop and spot or onGround(spot)
 			local cf = CF(base) * CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6.28), rng:NextNumber(-0.5, 0.5))
-			local c = D("Crystal", V3(1.1 * size, h, 1.1 * size), cf * CF(0, h / 2 - 0.6, 0), cols[rng:NextInteger(1, #cols)], Mat.Neon, parent)
-			c.Transparency = 0.1
-			if k == 1 then glow(c, rgb(255, 120, 50), 18 * size, 1.2) end
+			local c = D("Crystal", V3(1.1 * size, h, 1.1 * size), cf * CF(0, h / 2 - 0.6, 0), cols[rng:NextInteger(1, #cols)], mat or Mat.Neon, parent)
+			c.Transparency = mat and 0.15 or 0.1
+			if k == 1 then glow(c, cols[1], 18 * size, 1.2) end
 		end
 	end
 	-- a small volcanic plant: dark spiky leaves with glowing tips
@@ -522,7 +522,9 @@ function M.Build()
 		local sm = Instance.new("Smoke", hot); sm.Size, sm.RiseVelocity, sm.Opacity, sm.Color = rad, 6, 0.2, rgb(70, 65, 65)
 	end
 	-- a natural rock arch: two rock pillars and a rock across the top
-	local function rockArch(parent, at, span)
+	local function rockArch(parent, at, span, col, mat)
+		local basalt = col or basalt
+		local Mat = {Basalt = mat or Mat.Basalt}
 		local a = rng:NextNumber(0, math.pi)
 		local side = V3(math.cos(a), 0, math.sin(a)) * span / 2
 		local h = span * 0.75
@@ -534,9 +536,11 @@ function M.Build()
 		for k = -1, 1 do floatRock(parent, top + side * (k * 0.55), span * 0.42, basalt:Lerp(basaltDark, 0.3), Mat.Basalt) end
 	end
 	-- a small cave: a big rock mound with a dark opening and a red glow inside
-	local function cave(parent, at)
+	local function cave(parent, at, col, mat, glowCol)
+		local basalt, basaltDark = col or basalt, (col or basaltDark):Lerp(Color3.new(0, 0, 0), col and 0.3 or 0)
+		mat = mat or Mat.Basalt
 		local g = onGround(at)
-		local mound = lowRock(parent, g, rng:NextNumber(30, 38), basalt, Mat.Basalt)
+		local mound = lowRock(parent, g, rng:NextNumber(30, 38), basalt, mat)
 		local face = rng:NextNumber(0, math.pi * 2)
 		local out = V3(math.cos(face), 0, math.sin(face))
 		local mouth = g + out * 13 + V3(0, 4.5, 0)
@@ -544,10 +548,11 @@ function M.Build()
 		local hit = workspace:Raycast(g + V3(0, 4.5, 0) + out * 40, -out * 40, rp)
 		if hit then mouth = hit.Position + out * 0.25 end -- on the outside of the rock
 		local hole = D("CaveOpening", V3(9, 9, 0.6), CFrame.lookAt(mouth, mouth + out), rgb(10, 8, 8), Mat.SmoothPlastic, parent)
-		local deep = D("CaveGlow", V3(5, 5, 0.3), CFrame.lookAt(mouth - out * 0.4, mouth + out), rgb(160, 40, 20), Mat.Neon, parent)
-		deep.Transparency = 0.5; glow(deep, rgb(255, 80, 30), 16, 1)
-		for s = -1, 1, 2 do floatRock(parent, mouth + out * 0.8 + out:Cross(V3(0, 1, 0)) * s * 5.5 + V3(0, -1.5, 0), 6, basaltDark, Mat.Basalt) end
-		floatRock(parent, mouth + out * 0.8 + V3(0, 5, 0), 8, basaltDark, Mat.Basalt)
+		local gc = glowCol or rgb(255, 80, 30)
+		local deep = D("CaveGlow", V3(5, 5, 0.3), CFrame.lookAt(mouth - out * 0.4, mouth + out), gc:Lerp(Color3.new(0, 0, 0), 0.35), Mat.Neon, parent)
+		deep.Transparency = 0.5; glow(deep, gc, 16, 1)
+		for s = -1, 1, 2 do floatRock(parent, mouth + out * 0.8 + out:Cross(V3(0, 1, 0)) * s * 5.5 + V3(0, -1.5, 0), 6, basaltDark, mat) end
+		floatRock(parent, mouth + out * 0.8 + V3(0, 5, 0), 8, basaltDark, mat)
 	end
 	-- a raised rocky platform with a ramp up, a good lookout spot
 	local function platform(parent, at)
@@ -571,10 +576,247 @@ function M.Build()
 		return top
 	end
 
+	-- ===== Shared island pieces (used by every island's own set of landmarks) =====
+	local water = rgb(70, 190, 215)
+	-- a glowing crack / energy line on the ground (zig-zag)
+	local function glowCrack(parent, at, len, col, width)
+		local p = at
+		local ang = rng:NextNumber(0, math.pi * 2)
+		for k = 1, rng:NextInteger(3, 5) do
+			ang += rng:NextNumber(-0.7, 0.7)
+			local q = p + V3(math.cos(ang), 0, math.sin(ang)) * rng:NextNumber(len * 0.2, len * 0.35)
+			local a, b = onGround(p) + V3(0, 0.12, 0), onGround(q) + V3(0, 0.12, 0)
+			local c = D("GlowCrack", V3(width or rng:NextNumber(0.5, 1.1), 0.25, (b - a).Magnitude + 0.6), CFrame.lookAt((a + b) / 2, b), col, Mat.Neon, parent)
+			if k == 1 then glow(c, col, 14, 0.8) end
+			p = q
+		end
+	end
+	-- a winding path (or stream) that follows the ground from a to b
+	local function windingPath(parent, a, b, width, color, mat, lift, transp)
+		local dist = (V3(b.X, 0, b.Z) - V3(a.X, 0, a.Z)).Magnitude
+		local steps = math.max(3, math.floor(dist / 9))
+		local dir = (V3(b.X, 0, b.Z) - V3(a.X, 0, a.Z)).Unit
+		local side = dir:Cross(V3(0, 1, 0))
+		local seed = rng:NextNumber(0, 100)
+		local prevL, prevR
+		for s = 0, steps do
+			local t = s / steps
+			local wob = math.noise(t * 3 + seed, seed) * dist * 0.12 * math.sin(t * math.pi)
+			local c = a:Lerp(b, t) + side * wob
+			local w = width * (0.85 + 0.3 * math.noise(t * 5, seed + 1))
+			local l, r = c + side * w / 2, c - side * w / 2
+			l = V3(l.X, (groundY(l.X, l.Z) or 2) + (lift or 0.3), l.Z); r = V3(r.X, (groundY(r.X, r.Z) or 2) + (lift or 0.3), r.Z)
+			if prevL then
+				local col = jitterCol(color, 0.04)
+				tri(parent, prevL, l, r, col, mat, 0.4); tri(parent, prevL, r, prevR, col, mat, 0.4)
+			end
+			prevL, prevR = l, r
+		end
+		if transp then for _, d in parent:GetDescendants() do if d:IsA("BasePart") then d.Transparency = transp; d.CanCollide = false end end end
+	end
+	-- a lagoon / lake with a natural, uneven outline (not a round hole), with a rim around it
+	local function lagoon(parent, at, size, waterCol, waterMat, rimCol, rimMat, transp)
+		patch(parent, at, size * 1.25, rimCol, rimMat)
+		local before = #parent:GetChildren()
+		patch(parent, at, size, waterCol, waterMat)
+		for k, d in parent:GetChildren() do
+			if k > before and d:IsA("BasePart") then d.Transparency = transp or 0.25; d.CanCollide = false; d.Position += V3(0, 0.15, 0) end
+		end
+	end
+	-- a cliff with a waterfall (or a frozen one) and a pool at the bottom
+	local function waterfall(parent, at, h, rockCol, rockMat, frozen)
+		local back = V3(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit
+		local base = onGround(at)
+		for k = 0, 3 do -- the cliff: rocks stacked up behind the water
+			for s = -1, 1 do floatRock(parent, base + back * 7 + back:Cross(V3(0, 1, 0)) * s * 7 + V3(0, k * h / 4 + 3, 0), rng:NextNumber(10, 14), rockCol, rockMat) end
+		end
+		local top = base + back * 3 + V3(0, h, 0)
+		local fall = D(frozen and "FrozenWaterfall" or "Waterfall", V3(6, h, 1.2), CFrame.lookAt(base + back * 3 + V3(0, h / 2, 0), base + V3(0, h / 2, 0)),
+			frozen and rgb(190, 230, 250) or rgb(120, 205, 235), frozen and Mat.Ice or Mat.Glass, parent)
+		fall.Transparency = frozen and 0.1 or 0.3
+		if not frozen then
+			local mist = Instance.new("ParticleEmitter"); mist.Rate, mist.Lifetime, mist.Speed, mist.SpreadAngle = 12, NumberRange.new(1, 2), NumberRange.new(2, 4), Vector2.new(60, 20)
+			mist.Size, mist.Transparency, mist.Color = NumberSequence.new(1.5, 4), NumberSequence.new(0.5, 1), ColorSequence.new(rgb(230, 245, 255)); mist.EmissionDirection = Enum.NormalId.Front
+			local m = D("Mist", V3(1, 1, 1), CF(base + V3(0, 1, 0)), rgb(255, 255, 255), Mat.SmoothPlastic, parent); m.Transparency = 1; mist.Parent = m
+		end
+		lagoon(parent, base - back * 4, 12, frozen and rgb(180, 220, 245) or water, frozen and Mat.Ice or Mat.Glass, rockCol, rockMat, frozen and 0.05 or 0.3)
+		return top
+	end
+	-- a wooden (or icy) bridge from a to b, slightly arched, with rails
+	local function bridge(parent, a, b, color, mat)
+		local dir = (b - a); local len = dir.Magnitude; dir = dir.Unit
+		local n = math.max(4, math.floor(len / 2))
+		for k = 0, n do
+			local t = k / n
+			local p = a:Lerp(b, t) + V3(0, math.sin(t * math.pi) * len * 0.08 + 0.4, 0)
+			P("Plank", V3(6, 0.4, 1.7), CFrame.lookAt(p, p + dir) , jitterCol(color, 0.06), mat, parent)
+		end
+		for s = -1, 1, 2 do
+			for k = 0, 4 do
+				local t = k / 4
+				local side = dir:Cross(V3(0, 1, 0)) * s * 2.9
+				local p = a:Lerp(b, t) + V3(0, math.sin(t * math.pi) * len * 0.08 + 1.6, 0) + side
+				D("Post", V3(0.4, 2.4, 0.4), CF(p), shade(color, -0.2), mat, parent)
+			end
+			local p0 = a + dir:Cross(V3(0, 1, 0)) * s * 2.9 + V3(0, 2.6, 0)
+			local p1 = b + dir:Cross(V3(0, 1, 0)) * s * 2.9 + V3(0, 2.6, 0)
+			D("Rail", V3(0.3, 0.3, len), CFrame.lookAt((p0 + p1) / 2 + V3(0, len * 0.08, 0), p1 + V3(0, len * 0.08, 0)), shade(color, -0.1), mat, parent)
+		end
+	end
+	-- an abandoned mining camp: tent, crates, a mine cart on rails, lanterns (snowy = covered in snow)
+	local function miningCamp(parent, at, snowy)
+		local g = onGround(at)
+		local cloth = snowy and rgb(150, 160, 175) or rgb(170, 140, 95)
+		local tent = Instance.new("Model"); tent.Name = "Tent"; tent.Parent = parent
+		for s = -1, 1, 2 do
+			local w = Instance.new("WedgePart"); w.Anchored = true; w.Size = V3(7, 5, 3.4); w.Color = cloth; w.Material = Mat.Fabric
+			w.CFrame = CF(g + V3(0, 2.5, s * 1.7)) * CFrame.Angles(0, s > 0 and 0 or math.pi, 0); w.Parent = tent
+		end
+		if snowy then local sn = D("Snow", V3(7.2, 0.4, 7.2), CF(g + V3(0, 5.1, 0)), rgb(242, 247, 252), Mat.Snow, parent) end
+		for k = 1, 4 do
+			local c = P("Crate", V3(2.4, 2.4, 2.4), CF(g + V3(rng:NextNumber(5, 9), 1.2 + (k > 3 and 2.4 or 0), rng:NextNumber(-4, 4))) * CFrame.Angles(0, rng:NextNumber(0, 1), 0), rgb(140, 100, 60), Mat.WoodPlanks, parent)
+			if snowy then D("Snow", V3(2.5, 0.3, 2.5), c.CFrame * CF(0, 1.3, 0), rgb(242, 247, 252), Mat.Snow, parent) end
+		end
+		local railStart = g + V3(-6, 0, -8)
+		for k = 0, 5 do
+			local p = onGround(railStart + V3(-k * 3, 0, 0))
+			D("Sleeper", V3(0.8, 0.3, 4), CF(p + V3(0, 0.15, 0)), rgb(90, 65, 45), Mat.Wood, parent)
+		end
+		for s = -1, 1, 2 do D("Rail", V3(18, 0.3, 0.3), CF(onGround(railStart + V3(-7.5, 0, 0)) + V3(0, 0.45, s * 1.4)), rgb(90, 90, 95), Mat.Metal, parent) end
+		local cart = P("MineCart", V3(4, 2.2, 3), CF(onGround(railStart + V3(-4, 0, 0)) + V3(0, 1.8, 0)), rgb(80, 80, 85), Mat.Metal, parent)
+		D("Ore", V3(3.4, 0.8, 2.4), cart.CFrame * CF(0, 1.2, 0), rgb(120, 100, 80), Mat.Slate, parent)
+		for k = 1, 2 do
+			local lp = g + V3(-3 + k * 6, 0, 5)
+			D("LanternPost", V3(0.4, 5, 0.4), CF(onGround(lp) + V3(0, 2.5, 0)), rgb(80, 60, 40), Mat.Wood, parent)
+			glow(D("Lantern", V3(0.8, 1, 0.8), CF(onGround(lp) + V3(0, 5.2, 0)), rgb(255, 200, 110), Mat.Neon, parent), rgb(255, 190, 110), 14, 1)
+		end
+		return g
+	end
+	-- an abandoned research hut in the snow (window glow, antenna, snowy roof)
+	local function researchHut(parent, at)
+		local g = onGround(at)
+		P("Hut", V3(12, 7, 9), CF(g + V3(0, 3.5, 0)), rgb(110, 120, 135), Mat.Metal, parent)
+		D("Roof", V3(13, 0.8, 10), CF(g + V3(0, 7.4, 0)), rgb(242, 247, 252), Mat.Snow, parent)
+		for s = -1, 1, 2 do glow(D("Window", V3(2.4, 1.8, 0.2), CF(g + V3(s * 3, 4, -4.55)), rgb(255, 220, 140), Mat.Neon, parent), rgb(255, 210, 140), 10, 0.8) end
+		D("Door", V3(2.4, 4.5, 0.2), CF(g + V3(0, 2.25, -4.55)), rgb(70, 75, 85), Mat.Metal, parent)
+		D("Antenna", V3(0.3, 9, 0.3), CF(g + V3(4.5, 12, 3)), rgb(150, 155, 165), Mat.Metal, parent)
+		local blink = D("Beacon", V3(0.7, 0.7, 0.7), CF(g + V3(4.5, 16.8, 3)), rgb(255, 60, 60), Mat.Neon, parent); blink.Shape = Enum.PartType.Ball; glow(blink, rgb(255, 80, 80), 12, 1)
+		D("Dish", V3(0.4, 4, 4), CF(g + V3(-4, 9, 3)) * CFrame.Angles(0, 0, math.rad(60)), rgb(200, 205, 215), Mat.Metal, parent).Shape = Enum.PartType.Cylinder
+		return g
+	end
+	-- trees grouped into a small wood instead of spread one by one
+	local function treeCluster(parent, at, count, treeFn, radius)
+		for _ = 1, count do
+			local a, d = rng:NextNumber(0, math.pi * 2), rng:NextNumber(0, radius) ^ 0.9
+			local g = onGround(at + V3(math.cos(a) * d, 0, math.sin(a) * d))
+			if g.Y > 2 then local m = Instance.new("Model"); m.Name = "Tree"; m.Parent = parent; treeFn(m, g, rng:NextNumber(11, 19)) end
+		end
+	end
+	local function flowerField(parent, at, radius)
+		patch(parent, at, radius, rgb(120, 190, 85), Mat.Grass)
+		for _ = 1, 7 do
+			local a, d = rng:NextNumber(0, math.pi * 2), rng:NextNumber(0, radius * 0.8)
+			local p = onGround(at + V3(math.cos(a) * d, 0, math.sin(a) * d))
+			local c = ({rgb(255, 120, 150), rgb(255, 230, 90), rgb(255, 255, 255), rgb(170, 120, 255), rgb(255, 150, 60)})[rng:NextInteger(1, 5)]
+			for _ = 1, 4 do D("Flower", V3(0.9, 0.9, 0.9), CF(p + V3(rng:NextNumber(-2.5, 2.5), 0.7, rng:NextNumber(-2.5, 2.5))), c, Mat.SmoothPlastic, parent).Shape = Enum.PartType.Ball end
+		end
+	end
+	-- coral of different kinds
+	local coralCols = {rgb(255, 110, 150), rgb(255, 150, 80), rgb(190, 110, 255), rgb(70, 215, 215), rgb(255, 90, 90), rgb(255, 205, 90)}
+	local function branchCoral(parent, at, col, size)
+		local g = onGround(at)
+		local function branch(p, dir, len, w, depth)
+			local q = p + dir * len
+			D("Branch", V3(w, w, len + w * 0.5), CFrame.lookAt((p + q) / 2, q), col, Mat.SmoothPlastic, parent)
+			if depth > 0 then
+				for _ = 1, 2 do
+					local nd = (dir + V3(rng:NextNumber(-0.7, 0.7), rng:NextNumber(0.1, 0.5), rng:NextNumber(-0.7, 0.7))).Unit
+					branch(q, nd, len * 0.7, w * 0.75, depth - 1)
+				end
+			else
+				D("Tip", V3(w * 1.4, w * 1.4, w * 1.4), CF(q), shade(col, 0.3), Mat.SmoothPlastic, parent).Shape = Enum.PartType.Ball
+			end
+		end
+		for _ = 1, 3 do branch(g, (V3(rng:NextNumber(-0.4, 0.4), 1, rng:NextNumber(-0.4, 0.4))).Unit, 3 * size, 0.9 * size, 2) end
+	end
+	local function fanCoral(parent, at, col, size)
+		local g = onGround(at)
+		local f = D("FanCoral", V3(0.25, 6 * size, 6 * size), CF(g + V3(0, 2.2 * size, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), col, Mat.SmoothPlastic, parent)
+		f.Shape = Enum.PartType.Cylinder; f.Transparency = 0.1
+		D("Stalk", V3(0.6, 2.4 * size, 0.6), CF(g + V3(0, 0.6 * size, 0)), shade(col, -0.2), Mat.SmoothPlastic, parent)
+	end
+	local function mushroomCoral(parent, at, col, size)
+		local g = onGround(at)
+		D("Stem", V3(1.4 * size, 3 * size, 1.4 * size), CF(g + V3(0, 1.5 * size, 0)), shade(col, -0.15), Mat.SmoothPlastic, parent)
+		for k = 0, 2 do
+			local d = D("Plate", V3(0.6 * size, (7 - k * 1.8) * size, (7 - k * 1.8) * size), CF(g + V3(0, (2.6 + k * 1.2) * size, 0)) * CFrame.Angles(0, 0, math.pi / 2), shade(col, k * 0.1), Mat.SmoothPlastic, parent)
+			d.Shape = Enum.PartType.Cylinder
+		end
+	end
+	local function brainCoral(parent, at, col, size)
+		local b = D("BrainCoral", V3(4, 4, 4) * size, CF(onGround(at) + V3(0, 1.2 * size, 0)), col, Mat.Slate, parent); b.Shape = Enum.PartType.Ball
+	end
+	local coralKinds = {branchCoral, fanCoral, mushroomCoral, brainCoral}
+	local function coralCluster(parent, at, radius, count, size)
+		for _ = 1, count do
+			local a, d = rng:NextNumber(0, math.pi * 2), rng:NextNumber(0, radius)
+			coralKinds[rng:NextInteger(1, #coralKinds)](parent, at + V3(math.cos(a) * d, 0, math.sin(a) * d), coralCols[rng:NextInteger(1, #coralCols)], (size or 1) * rng:NextNumber(0.7, 1.3))
+		end
+	end
+	-- a giant scallop seashell standing up
+	local function seashell(parent, at, size)
+		local g = onGround(at)
+		local facing = rng:NextNumber(0, math.pi * 2)
+		local base = CF(g + V3(0, 1, 0)) * CFrame.Angles(0, facing, 0)
+		for k = -4, 4 do
+			local ang = math.rad(k * 17)
+			D("Rib", V3(2.2 * size, 16 * size, 1.2 * size), base * CFrame.Angles(math.rad(-15), 0, ang) * CF(0, 8 * size, 0), (k % 2 == 0) and rgb(255, 205, 190) or rgb(250, 175, 165), Mat.SmoothPlastic, parent)
+		end
+		D("Hinge", V3(6 * size, 3 * size, 3 * size), base * CF(0, 0.5 * size, 0), rgb(240, 160, 150), Mat.SmoothPlastic, parent)
+		local pearl = D("Pearl", V3(3, 3, 3) * size, base * CF(0, 3 * size, -3 * size), rgb(255, 250, 255), Mat.Glass, parent); pearl.Shape = Enum.PartType.Ball
+		glow(pearl, rgb(220, 250, 255), 20, 1)
+	end
+	-- crystals floating in the air above a spot, with a glow
+	local function floatingCrystals(parent, at, cols)
+		local g = onGround(at)
+		for k = 1, rng:NextInteger(3, 5) do
+			local h = rng:NextNumber(4, 8)
+			local c = D("FloatingCrystal", V3(1.6, h, 1.6), CF(g + V3(rng:NextNumber(-6, 6), rng:NextNumber(10, 18), rng:NextNumber(-6, 6))) * CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(0, 6), rng:NextNumber(-0.4, 0.4)), cols[rng:NextInteger(1, #cols)], Mat.Neon, parent)
+			c.Transparency = 0.15
+			if k == 1 then glow(c, cols[1], 24, 1.4) end
+		end
+	end
+	-- small glowing mushrooms / plants (bioluminescent)
+	local function glowPlants(parent, at, col)
+		for _ = 1, rng:NextInteger(3, 6) do
+			local p = onGround(at + V3(rng:NextNumber(-3, 3), 0, rng:NextNumber(-3, 3)))
+			local h = rng:NextNumber(1, 2.6)
+			D("Stem", V3(0.35, h, 0.35), CF(p + V3(0, h / 2, 0)), rgb(220, 220, 235), Mat.SmoothPlastic, parent)
+			local cap = D("Cap", V3(0.5, rng:NextNumber(1.2, 2), rng:NextNumber(1.2, 2)), CF(p + V3(0, h, 0)) * CFrame.Angles(0, 0, math.pi / 2), col, Mat.Neon, parent)
+			cap.Shape = Enum.PartType.Cylinder
+		end
+		glow(D("PlantGlow", V3(0.3, 0.3, 0.3), CF(onGround(at) + V3(0, 1.5, 0)), col, Mat.Neon, parent), col, 12, 0.8).Parent.Transparency = 1
+	end
+	-- a ring of glowing arcs standing on the ground (magic energy formation)
+	local function energyRing(parent, at, rad, col)
+		local g = onGround(at)
+		for k = 0, 9 do
+			local a = k / 10 * math.pi * 2
+			local p = g + V3(math.cos(a) * rad, 3 + math.sin(k * 1.3) * 1.5, math.sin(a) * rad)
+			D("Energy", V3(0.6, 0.6, rad * 0.62), CFrame.lookAt(p, p + V3(-math.sin(a), 0, math.cos(a))), col, Mat.Neon, parent)
+		end
+		local core = D("EnergyCore", V3(3, 3, 3), CF(g + V3(0, 6, 0)), col, Mat.Neon, parent); core.Shape = Enum.PartType.Ball; glow(core, col, 30, 1.6)
+	end
+	local function miniMountain(parent, at, R, H, rockCol, topCol, mat, snowLine)
+		mountain(parent, onGround(at) - V3(0, 2, 0), {
+			{r = R, y = 0, jit = 0.2}, {r = R * 0.68, y = H * 0.4, jit = 0.22, yj = 4}, {r = R * 0.35, y = H * 0.78, jit = 0.25, yj = 3}, {r = 1, y = H, jit = 0, yj = 0},
+		}, 8, function(ri, y) return (topCol and y - at.Y > H * (snowLine or 0.55)) and jitterCol(topCol, 0.03) or jitterCol(rockCol, 0.07) end, mat, onGround(at) + V3(0, H * 0.3, 0))
+	end
+
 	local decorate = { -- per island: tree builder, how many, and extra scattered details
-		{tree = oak,      trees = 30, extra = function(f, p) if rng:NextNumber() < 0.5 then flowers(f, p) else campfire(f, p + V3(0, 0.3, 0)) end end, extras = 14},
-		{tree = palm,     trees = 30, extra = coral,      extras = 26},
-		{tree = pine,     trees = 30, extra = function(f, p) -- little groups of snow-capped rocks
+		{tree = oak,      trees = 12, extra = function(f, p) if rng:NextNumber() < 0.5 then flowers(f, p) else campfire(f, p + V3(0, 0.3, 0)) end end, extras = 14},
+		{tree = palm,     trees = 16, extra = coral,      extras = 12},
+		{tree = pine,     trees = 22, extra = function(f, p) -- little groups of snow-capped rocks
 			for _ = 1, rng:NextInteger(2, 4) do lowRock(f, onGround(p + V3(rng:NextNumber(-6, 6), 0, rng:NextNumber(-6, 6))), rng:NextNumber(3, 6), rgb(110, 114, 124), Mat.Slate, rgb(244, 248, 252)) end
 			if rng:NextNumber() < 0.3 then iceSpike(f, p) end
 		end, extras = 16},
@@ -585,7 +827,7 @@ function M.Build()
 			elseif roll < 0.8 then crystalCluster(f, p, rng:NextNumber(0.6, 1))
 			else lavaCrack(f, p, rng:NextNumber(14, 26)) end
 		end, extras = 30},
-		{tree = function(f, b) spire(f, b, rgb(170, 90, 255)) end, trees = 26, extra = voidCrack, extras = 30},
+		{tree = function(f, b) spire(f, b, rgb(170, 90, 255)) end, trees = 14, extra = voidCrack, extras = 30},
 		{tree = mushroom, trees = 18, extra = runeCircle, extras = 6},
 	}
 
@@ -607,17 +849,19 @@ function M.Build()
 			local dx, dz = x - pos.X, z - pos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
 			local t = d / edgeR(math.atan2(dz, dx))
-			if t >= 1 then return math.max(-14, 1.5 - (t - 1) * (i == 4 and 30 or 70)) end -- beach sloping under the sea
+			if t >= 1 then return math.max(-14, 1.5 - (t - 1) * 30) end -- beach sloping gently under the sea
 			local hill = maxH * (1 - t) ^ 0.9 * (0.5 + 1.0 * (math.noise(x / 120 + seed, z / 120 - seed, 0.5) + 0.5))
 			hill += 7 * math.noise(x / 45, z / 45, seed) + 3 * math.noise(x / 17, z / 17, seed + 3)
-			if i == 4 then -- Ember Atoll: rocky ridges and small valleys, with flat shelves left for mining
+			do -- every island: rocky ridges and small valleys, with flat shelves / plateaus left for mining
+				local tp = ({{8, 4}, {5, 3}, {16, 5}, {16, 6}, {11, 5}, {9, 4}})[i] -- {ridge height, valley depth}
 				local ridge = 1 - math.abs(math.noise(x / 90 + seed, z / 90 - seed, 1.7)) * 2.2
-				hill += 16 * math.max(0, ridge) ^ 3 * (1 - t) ^ 0.5
-				hill -= 6 * math.max(0, math.noise(x / 70, z / 70, seed + 5)) -- valleys
+				hill += tp[1] * math.max(0, ridge) ^ 3 * (1 - t) ^ 0.5
+				hill -= tp[2] * math.max(0, math.noise(x / 70, z / 70, seed + 5)) -- valleys
 				if math.noise(x / 140, z / 140, seed + 9) > 0.12 then hill = hill * 0.35 + math.floor(hill / 7 + 0.5) * 7 * 0.65 end -- flat shelves
 			end
 			local land = 3 + math.max(0, hill)
-			if t > 0.8 then land = land + (1.5 - land) * smooth((t - 0.8) / 0.2) end -- sandy beach band
+			local beachStart = i == 2 and 0.7 or 0.8 -- Coral Isle has wide sandy beaches
+			if t > beachStart then land = land + (1.5 - land) * smooth((t - beachStart) / (1 - beachStart)) end -- sandy beach band
 			if plazaH then
 				if d < 70 then land = plazaH elseif d < 115 then land = plazaH + (land - plazaH) * smooth((d - 70) / 45) end -- flat plaza
 			end
@@ -632,13 +876,13 @@ function M.Build()
 		local groundF = Instance.new("Folder"); groundF.Name = "Ground"; groundF.Parent = f
 		CS:AddTag(groundF, "IslandGround")
 		local pl = look.Parts
-		local G = i == 4 and 26 or 34 -- Ember Atoll gets finer ground for smoother hills and coast
+		local G = i == 4 and 26 or 30 -- finer ground = smoother hills and coastline
 		local n = math.ceil(r * 1.45 / G)
 		local verts = {}
 		for ix = -n, n do
 			verts[ix] = {}
 			for iz = -n, n do
-				local jamt = i == 4 and 0.3 or 0.45 -- less jitter = less spiky, triangular coastline
+				local jamt = 0.3 -- less jitter = less spiky, triangular coastline
 				local jx = math.noise(ix * 0.73 + seed, iz * 0.61, 7.7) * G * jamt
 				local jz = math.noise(ix * 0.57, iz * 0.69 - seed, 3.3) * G * jamt
 				local x, z = pos.X + ix * G + jx, pos.Z + iz * G + jz
@@ -700,7 +944,7 @@ function M.Build()
 		-- rocks of all sizes: small ones, boulders and a few huge outcrops (snow on top at Frostpeak)
 		local rockCol, rockMat = pl.Cliff[2]:Lerp(rgb(128, 124, 118), 0.4), pl.Cliff[1]
 		local snowCap = i == 3 and rgb(244, 248, 252) or nil
-		for k = 1, 26 do
+		for k = 1, 18 do -- (fewer loose rocks now that every island has rock groups, coasts and landmarks)
 			local g = onLand(freeSpot(0.1, 0.88))
 			if g then
 				local s = k <= 5 and rng:NextNumber(20, 36) or (k <= 14 and rng:NextNumber(8, 16) or rng:NextNumber(3, 7))
@@ -713,29 +957,119 @@ function M.Build()
 			local pf = folder("Patches")
 			for _ = 1, 18 do local g = onLand(freeSpot(0.12, 0.85)); if g then patch(pf, g, rng:NextNumber(8, 20), jitterCol(pl.Patch, 0.06), Mat.Grass) end end
 		end
-		if i == 4 then -- Ember Atoll: places to explore + rocky coast + lava details round the volcano
-			local ex = folder("Exploration")
-			local function spot() for _ = 1, 20 do local q = onLand(freeSpot(0.3, 0.75)); if q then return q end end end
+		-- ===== each island's own landmarks, clusters and paths =====
+		local ex = folder("Landmarks")
+		local used = {landmarkAt}
+		local function spot(minD, maxD, gap)
+			for _ = 1, 40 do
+				local q = onLand(freeSpot(minD or 0.3, maxD or 0.75))
+				if q then
+					local ok = true
+					for _, u in used do if (V3(q.X, 0, q.Z) - V3(u.X, 0, u.Z)).Magnitude < (gap or 70) then ok = false; break end end
+					if ok then table.insert(used, q); return q end
+				end
+			end
+		end
+		local function coastPoint(a, k) local d = edgeR(a) * (k or 1); return V3(pos.X + math.cos(a) * d, 0, pos.Z + math.sin(a) * d) end
+		-- rocky stretches of coast (in groups, so there are still open beaches between them)
+		local function rockyCoast(count, col, mat, cap)
+			local cf = folder("CoastRocks")
+			for _ = 1, math.max(1, math.floor(count / 5)) do
+				local a0 = rng:NextNumber(0, math.pi * 2)
+				for k = 1, 5 do
+					local c = coastPoint(a0 + k * 0.045, rng:NextNumber(0.95, 1.05))
+					lowRock(cf, V3(c.X, groundY(c.X, c.Z) or 0, c.Z), rng:NextNumber(6, 15), col, mat, cap)
+				end
+			end
+		end
+		local plazaEdge = function(toward) local d = V3(toward.X - pos.X, 0, toward.Z - pos.Z).Unit; return onGround(pos + d * 62) end
+		local paths = folder("Paths")
+
+		if i == 1 then -- Starter Cove: grassland - forests, flower fields, waterfall + river, arch, mountain, mining camp, hidden cave
+			for _ = 1, 3 do local q = spot(0.3, 0.8, 60); if q then treeCluster(treesF, q, rng:NextInteger(7, 11), oak, 26) end end
+			for _ = 1, 3 do local q = spot(0.2, 0.7, 50); if q then flowerField(group("FlowerField", ex), q, rng:NextNumber(12, 18)) end end
+			local wq = spot(0.35, 0.6)
+			if wq then
+				waterfall(group("Waterfall", ex), wq, 26, rgb(120, 118, 112), Mat.Slate)
+				local a = math.atan2(wq.Z - pos.Z, wq.X - pos.X) + rng:NextNumber(-0.5, 0.5)
+				local mouth = coastPoint(a, 1.02)
+				local river = group("River", ex)
+				windingPath(river, wq, V3(mouth.X, 0, mouth.Z), 7, rgb(90, 180, 220), Mat.Glass, 0.25, 0.25)
+				local mid = wq:Lerp(V3(mouth.X, wq.Y, mouth.Z), 0.45)
+				local across = V3(mouth.X - wq.X, 0, mouth.Z - wq.Z).Unit:Cross(V3(0, 1, 0))
+				bridge(group("Bridge", ex), onGround(mid + across * 8), onGround(mid - across * 8), rgb(140, 100, 65), Mat.WoodPlanks)
+				table.insert(formations, wq)
+			end
+			local q = spot(0.4, 0.75); if q then rockArch(group("RockArch", ex), q, 22, rgb(130, 128, 120), Mat.Slate); table.insert(formations, q) end
+			q = spot(0.45, 0.75); if q then miniMountain(group("Mountain", ex), q, 48, 52, rgb(115, 120, 105), rgb(100, 160, 80), Mat.Slate, 0.15); table.insert(formations, q + V3(52, 0, 0)) end
+			q = spot(0.3, 0.7); if q then local c = miningCamp(group("MiningCamp", ex), q); table.insert(formations, c); windingPath(paths, plazaEdge(c), c, 6, rgb(150, 115, 75), Mat.Ground) end
+			q = spot(0.5, 0.8); if q then cave(group("HiddenCave", ex), q, rgb(120, 118, 112), Mat.Slate, rgb(255, 200, 120)); table.insert(formations, q) end
+			if wq then windingPath(paths, plazaEdge(wq), wq, 6, rgb(150, 115, 75), Mat.Ground) end
+			rockyCoast(12, rgb(128, 124, 118), Mat.Slate)
+
+		elseif i == 2 then -- Coral Isle: tropical - lagoons, coral everywhere, giant coral, arch, coral cave, waterfall, seashell, coral garden, palm beach
+			for _ = 1, 3 do local q = spot(0.25, 0.65, 60); if q then lagoon(group("Lagoon", ex), q, rng:NextNumber(18, 30), rgb(70, 210, 215), Mat.Glass, rgb(242, 224, 178), Mat.Sand, 0.3) end end
+			local gc = onLand(pos + V3(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)).Unit * 105) or spot(0.2, 0.4)
+			if gc then -- giant coral formation near the middle (a landmark you see from the spawn)
+				local g = group("GiantCoral", ex)
+				for k = 1, 3 do branchCoral(g, gc + V3(rng:NextNumber(-6, 6), 0, rng:NextNumber(-6, 6)), coralCols[k], 2.6) end
+				fanCoral(g, gc + V3(8, 0, 2), coralCols[4], 2.2); mushroomCoral(g, gc + V3(-7, 0, -4), coralCols[6], 1.8)
+				coralCluster(g, gc, 14, 8, 1.1)
+				table.insert(used, gc); table.insert(formations, gc)
+				windingPath(paths, plazaEdge(gc), gc, 6, rgb(235, 215, 170), Mat.Sand)
+			end
+			local q = spot(0.4, 0.75); if q then rockArch(group("RockArch", ex), q, 24, rgb(205, 170, 125), Mat.Sandstone); coralCluster(group("ArchCoral", ex), q, 10, 5); table.insert(formations, q) end
+			q = spot(0.45, 0.8); if q then cave(group("CoralCave", ex), q, rgb(200, 165, 120), Mat.Sandstone, rgb(90, 230, 230)); coralCluster(group("CaveCoral", ex), q, 18, 6); table.insert(formations, q) end
+			q = spot(0.35, 0.6); if q then waterfall(group("Waterfall", ex), q, 20, rgb(200, 165, 120), Mat.Sandstone); table.insert(formations, q) end
+			q = spot(0.3, 0.7); if q then seashell(group("GiantSeashell", ex), q, 1.3); windingPath(paths, plazaEdge(q), q, 6, rgb(235, 215, 170), Mat.Sand) end
+			q = spot(0.3, 0.7)
+			if q then -- coral garden with gentle bubbles
+				local g = group("CoralGarden", ex)
+				coralCluster(g, q, 22, 16, 1)
+				local b = D("Bubbles", V3(1, 1, 1), CF(q + V3(0, 1, 0)), rgb(255, 255, 255), Mat.SmoothPlastic, g); b.Transparency = 1
+				local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.SpreadAngle = 6, NumberRange.new(2, 4), NumberRange.new(2, 4), Vector2.new(30, 30)
+				e.Size, e.Transparency, e.Color = NumberSequence.new(0.5, 0.2), NumberSequence.new(0.3, 1), ColorSequence.new(rgb(200, 245, 255)); e.Parent = b
+				table.insert(formations, q)
+			end
+			for _ = 1, 2 do -- palm beaches on the shore
+				local a = rng:NextNumber(0, math.pi * 2)
+				local c = coastPoint(a, 0.86)
+				treeCluster(treesF, V3(c.X, 0, c.Z), 6, palm, 18)
+			end
+			for _ = 1, 6 do local a = rng:NextNumber(0, math.pi * 2); coralCluster(group("ShoreCoral", ex), coastPoint(a, 0.9), 8, 4, 0.8) end
+			for _ = 1, 5 do local q2 = spot(0.15, 0.8, 40); if q2 then coralCluster(group("Coral", ex), q2, 9, rng:NextInteger(3, 6), rng:NextNumber(0.8, 1.2)); table.insert(formations, q2) end end
+			rockyCoast(10, rgb(200, 165, 120), Mat.Sandstone)
+
+		elseif i == 3 then -- Frostpeak: snowy mountains, frozen lakes, ice cave, frozen waterfall, ice crystals, bridge, research hut, snowy mining camp
+			local ice = {rgb(170, 225, 255), rgb(200, 240, 255), rgb(130, 200, 250)}
+			for _ = 1, 2 do local q = spot(0.45, 0.78); if q then miniMountain(group("SnowMountain", ex), q, rng:NextNumber(40, 55), rng:NextNumber(48, 64), rgb(110, 116, 128), rgb(242, 247, 252), Mat.Slate, 0.4); table.insert(formations, q + V3(50, 0, 0)) end end
+			local lake = spot(0.3, 0.65)
+			if lake then
+				lagoon(group("FrozenLake", ex), lake, 26, rgb(180, 220, 245), Mat.Ice, rgb(235, 242, 250), Mat.Snow, 0.05)
+				local a = rng:NextNumber(0, math.pi * 2); local d = V3(math.cos(a), 0, math.sin(a))
+				bridge(group("FrozenBridge", ex), onGround(lake + d * 30), onGround(lake - d * 30), rgb(185, 225, 245), Mat.Ice)
+			end
+			local q = spot(0.45, 0.8); if q then cave(group("IceCave", ex), q, rgb(160, 200, 225), Mat.Glacier, rgb(140, 210, 255)); crystalCluster(group("CaveIce", ex), q, 1.2, false, ice, Mat.Ice); table.insert(formations, q) end
+			q = spot(0.35, 0.65); if q then waterfall(group("FrozenWaterfall", ex), q, 26, rgb(110, 116, 128), Mat.Slate, true); table.insert(formations, q) end
+			for _ = 1, 3 do local q2 = spot(0.25, 0.8, 50); if q2 then crystalCluster(group("IceCrystals", ex), q2, rng:NextNumber(1.6, 2.4), false, ice, Mat.Ice); table.insert(formations, q2) end end
+			q = spot(0.3, 0.7); if q then local h = researchHut(group("ResearchHut", ex), q); windingPath(paths, plazaEdge(h), h, 6, rgb(215, 225, 235), Mat.Snow) end
+			q = spot(0.3, 0.7); if q then local c = miningCamp(group("SnowyMiningCamp", ex), q, true); table.insert(formations, c); windingPath(paths, plazaEdge(c), c, 6, rgb(215, 225, 235), Mat.Snow) end
+			rockyCoast(20, rgb(110, 114, 124), Mat.Slate, rgb(244, 248, 252))
+
+		elseif i == 4 then -- Ember Atoll: places to explore + rocky coast + lava details round the volcano
 			local q = spot(); if q then cave(group("Cave", ex), q); table.insert(formations, q) end
 			q = spot(); if q then rockArch(group("RockArch", ex), q, rng:NextNumber(20, 26)); table.insert(formations, q) end
 			q = spot(); if q then rockArch(group("RockArch", ex), q, rng:NextNumber(16, 20)) end
 			q = spot(); if q then platform(group("RaisedPlatform", ex), q); table.insert(formations, q) end
 			q = spot(); if q then crystalCluster(group("CrystalFormation", ex), q, 2.2); table.insert(formations, q) end
 			q = spot(); if q then crater(group("Crater", ex), q, rng:NextNumber(9, 13)); table.insert(formations, q) end
-			for _ = 1, 3 do q = spot(); if q then crater(group("SmallCrater", ex), q, rng:NextNumber(5, 7)) end end
+			for _ = 1, 3 do q = spot(0.3, 0.75, 40); if q then crater(group("SmallCrater", ex), q, rng:NextNumber(5, 7)) end end
 			q = spot(); if q then -- a bigger lava pool ringed by rocks
 				local lp = group("LavaPool", ex)
 				local d = cyl(lp, "Lava", 34, 0.6, q + V3(0, 0.35, 0), lavaC, Mat.Neon); glow(d, lavaC, 40, 1.5)
 				for k = 1, 10 do local a = k / 10 * math.pi * 2; lowRock(lp, onGround(q + V3(math.cos(a), 0, math.sin(a)) * 18), rng:NextNumber(5, 9), basalt, Mat.Basalt) end
 			end
-			-- rocky coastline: rocks half in the water all round the edge
-			local coast = folder("CoastRocks")
-			for k = 1, 26 do
-				local a = k / 26 * math.pi * 2 + rng:NextNumber(-0.08, 0.08)
-				local d = edgeR(a) * rng:NextNumber(0.95, 1.04)
-				local c = pos + V3(math.cos(a) * d, 0, math.sin(a) * d)
-				lowRock(coast, V3(c.X, groundY(c.X, c.Z) or 0, c.Z), rng:NextNumber(6, 15), basalt, Mat.Basalt)
-			end
+			rockyCoast(26, basalt, Mat.Basalt)
 			-- round the volcano: rock outcrops on its lower sides, lava pools at its foot, glowing cracks
 			local vf = folder("VolcanoDetails")
 			for k = 1, 10 do
@@ -751,6 +1085,41 @@ function M.Build()
 				local a = rng:NextNumber(0, math.pi * 2)
 				lavaCrack(vf, landmarkAt + V3(math.cos(a), 0, math.sin(a)) * rng:NextNumber(125, 160), rng:NextNumber(18, 30))
 			end
+			windingPath(paths, plazaEdge(landmarkAt), onGround(landmarkAt + (pos - landmarkAt).Unit * 140), 6, rgb(90, 70, 60), Mat.Basalt)
+
+		elseif i == 5 then -- Void Reef: glowing crystals, glowing plants, floating rocks, energy ring, glowing lake, mysterious cave
+			local cyan, violet = rgb(90, 230, 255), rgb(190, 120, 255)
+			for _ = 1, 4 do local q = spot(0.25, 0.8, 55); if q then crystalCluster(group("GlowCrystals", ex), q, rng:NextNumber(1.4, 2.2), false, {cyan, violet, rgb(140, 170, 255)}); table.insert(formations, q) end end
+			for _ = 1, 8 do local q = spot(0.15, 0.85, 30); if q then glowPlants(group("GlowPlants", ex), q, rng:NextNumber() < 0.5 and cyan or violet) end end
+			for _ = 1, 6 do local q = spot(0.2, 0.8, 40); if q then floatRock(group("FloatingRock", ex), q + V3(0, rng:NextNumber(14, 30), 0), rng:NextNumber(8, 16), rgb(80, 62, 115), Mat.Slate) end end
+			local q = spot(0.35, 0.7); if q then energyRing(group("EnergyRing", ex), q, 12, violet); windingPath(paths, plazaEdge(q), q, 5, rgb(110, 90, 150), Mat.Slate) end
+			q = spot(0.3, 0.65)
+			if q then -- glowing lake
+				local g = group("GlowingLake", ex)
+				lagoon(g, q, 26, rgb(80, 200, 240), Mat.Glass, rgb(70, 56, 100), Mat.Slate, 0.2)
+				glow(D("LakeGlow", V3(1, 1, 1), CF(q + V3(0, 2, 0)), cyan, Mat.Neon, g), cyan, 40, 1.2).Parent.Transparency = 1
+				for _ = 1, 4 do glowPlants(g, q + V3(rng:NextNumber(-30, 30), 0, rng:NextNumber(-30, 30)), cyan) end
+				table.insert(formations, q)
+			end
+			q = spot(0.45, 0.8); if q then cave(group("MysteriousCave", ex), q, rgb(80, 62, 115), Mat.Slate, violet); table.insert(formations, q) end
+			for _ = 1, 4 do local q2 = spot(0.2, 0.8, 30); if q2 then glowCrack(group("EnergyCrack", ex), q2, rng:NextNumber(16, 26), violet) end end
+			rockyCoast(16, rgb(80, 62, 115), Mat.Slate)
+
+		elseif i == 6 then -- Arcane Isle: giant purple crystals, crystal cave, energy streams from the tower, rock bridges, floating crystals, glowing cracks
+			local purples = {rgb(180, 110, 255), rgb(220, 150, 255), rgb(140, 90, 240)}
+			for _ = 1, 3 do local q = spot(0.3, 0.75, 60); if q then crystalCluster(group("GiantCrystal", ex), q, rng:NextNumber(2.6, 3.4), false, purples); table.insert(formations, q) end end
+			for _ = 1, 6 do local q = spot(0.15, 0.85, 35); if q then crystalCluster(group("CrystalCluster", ex), q, rng:NextNumber(0.8, 1.3), false, purples) end end
+			for k = 1, 8 do local a = k / 8 * math.pi * 2; crystalCluster(group("TowerCrystals", ex), onGround(landmarkAt + V3(math.cos(a), 0, math.sin(a)) * 20), 0.9, false, purples) end
+			local q = spot(0.45, 0.8); if q then cave(group("CrystalCave", ex), q, rgb(108, 98, 130), Mat.Slate, rgb(200, 130, 255)); crystalCluster(group("CaveCrystals", ex), q, 1.3, false, purples); table.insert(formations, q) end
+			for _ = 1, 2 do local q2 = spot(0.35, 0.75); if q2 then rockArch(group("RockBridge", ex), q2, rng:NextNumber(22, 28), rgb(108, 98, 130), Mat.Slate); table.insert(formations, q2) end end
+			for _ = 1, 2 do local q2 = spot(0.3, 0.7); if q2 then floatingCrystals(group("FloatingCrystals", ex), q2, purples) end end
+			for k = 1, 3 do -- energy streams running out from the wizard tower
+				local a = k / 3 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+				windingPath(group("EnergyStream", ex), onGround(landmarkAt + V3(math.cos(a), 0, math.sin(a)) * 16), onGround(landmarkAt + V3(math.cos(a), 0, math.sin(a)) * 90), 1.4, rgb(200, 130, 255), Mat.Neon, 0.35)
+			end
+			for _ = 1, 6 do local q2 = spot(0.2, 0.85, 30); if q2 then glowCrack(group("GlowCrack", ex), q2, rng:NextNumber(14, 24), rgb(200, 130, 255)) end end
+			windingPath(paths, plazaEdge(landmarkAt), onGround(landmarkAt + (pos - landmarkAt).Unit * 24), 6, rgb(150, 135, 175), Mat.Slate)
+			rockyCoast(12, rgb(108, 98, 130), Mat.Slate)
 		end
 		for _ = 1, deco.trees do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.tree(group("Tree", treesF), g, rng:NextNumber(11, 17)) end end
 		for _ = 1, deco.extras do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.extra(group("Detail", detailsF), g) end end
