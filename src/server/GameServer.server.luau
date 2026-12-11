@@ -56,7 +56,7 @@ local function giveTool(plr)
 	tool.Grip = CFrame.new(0, -1.3, 0) * CFrame.Angles(0, math.rad(90), 0)
 	tool.Parent = plr.Backpack
 
-	local torso = char:FindFirstChild("Torso")
+	local torso = char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") -- R6 or R15
 	if torso then
 		local back = Models.Pickaxe(pick); back.Name = "BackPickaxe"
 		-- Put it exactly on the upper back first (diagonal, head up over the shoulder), THEN weld every part to the torso.
@@ -131,8 +131,9 @@ syncTools = function(plr)
 	end
 end
 
--- ===== R6 characters, spawning at the player's chosen island =====
-Players.CharacterAutoLoads = false
+-- ===== Characters: Roblox's normal character loading, then moved to the player's chosen island =====
+-- (R6/R15 is chosen in Game Settings > Avatar. The old custom code that built every player as R6 by hand was
+-- removed: it skipped Roblox's normal character setup, which is what stopped animations from playing.)
 local function padPos(i)
 	for _, pad in CS:GetTagged("SpawnPad") do
 		if pad:GetAttribute("Island") == i then return pad.Position end
@@ -142,22 +143,22 @@ local function spawnPos(plr)
 	local d = Data[plr]
 	return padPos(d and d.Spawn or 1) or padPos(1) or Vector3.new(0, 6, 0)
 end
-local function spawnChar(plr)
-	if not plr.Parent then return end
-	local desc
-	if plr.UserId > 0 then
-		local ok, res = pcall(function() return Players:GetHumanoidDescriptionFromUserId(plr.UserId) end)
-		if ok then desc = res end
+local function placeAtSpawn(plr, char)
+	local root = char:WaitForChild("HumanoidRootPart", 10); if not root then return end
+	local world = workspace:WaitForChild("MiningWorld")
+	if not world:GetAttribute("Ready") then
+		root.Anchored = true -- hold still (not falling into the sea) until the islands are ready
+		while not world:GetAttribute("Ready") do task.wait(0.2) end
 	end
-	local char = Players:CreateHumanoidModelFromDescription(desc or Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R6)
-	char.Name = plr.Name
+	while not Data[plr] and plr.Parent do task.wait(0.2) end -- need the saved spawn island
+	if not char.Parent then return end
 	char:PivotTo(CFrame.new(spawnPos(plr) + Vector3.new(math.random(-3, 3), 4, math.random(-3, 3))))
-	local oldChar = plr.Character
-	plr.Character = char
-	char.Parent = workspace
-	if oldChar and oldChar ~= char then oldChar:Destroy() end
-	local hum = char:FindFirstChildOfClass("Humanoid")
-	if hum then hum.Died:Connect(function() task.wait(Players.RespawnTime); spawnChar(plr) end) end
+	root.Anchored = false
+end
+local function onCharacter(plr, char)
+	task.spawn(placeAtSpawn, plr, char)
+	while not Data[plr] and plr.Parent do task.wait(0.2) end
+	task.wait(0.5); giveTool(plr)
 end
 
 -- ===== Join / leave / save =====
@@ -165,6 +166,8 @@ local function save(plr)
 	if Data[plr] then pcall(function() store:SetAsync("p" .. plr.UserId, Data[plr]) end) end
 end
 local function onPlayer(plr)
+	plr.CharacterAdded:Connect(function(char) onCharacter(plr, char) end)
+	if plr.Character then task.spawn(onCharacter, plr, plr.Character) end
 	local d = newData()
 	local ok, res = pcall(function() return store:GetAsync("p" .. plr.UserId) end)
 	local returning = ok and res
@@ -173,11 +176,9 @@ local function onPlayer(plr)
 	for k, v in newData().Ench do d.Ench[k] = d.Ench[k] or v end
 	Data[plr] = d; Stamina[plr] = {v = C.MaxStamina, last = 0}
 	plr:SetAttribute("MaxStamina", C.MaxStamina); plr:SetAttribute("IsAdmin", isAdmin(plr))
-	plr.CharacterAdded:Connect(function() task.wait(0.5); giveTool(plr) end)
 	local world = workspace:WaitForChild("MiningWorld")
 	while not world:GetAttribute("Ready") do task.wait(0.2) end
 	sync(plr)
-	spawnChar(plr)
 	if not returning then task.delay(4, function() notify(plr, "🎁 Welcome! Here's $" .. C.WelcomeCoins .. " to start. Go mine some rocks!", rgb(255, 225, 120), "rare") end) end
 end
 Players.PlayerAdded:Connect(onPlayer)
@@ -515,6 +516,8 @@ runners.Meteor = function(i, isl)
 			local pool = {}
 			for _, o in isl.Ores do if C.RarityIndex[o.Rarity] >= 3 then table.insert(pool, o) end end
 			local o = C.RollOre({Ores = pool}, 3)
+			local ground = CS:GetTagged("IslandGround"); table.insert(ground, workspace.Terrain)
+			Models.SeatNode(node, ground)
 			Models.DressNode(node, o.Name, nodeRng)
 			local hp = math.floor(isl.NodeHP * o.HPMult * 2)
 			node:SetAttribute("Island", i); node:SetAttribute("HP", hp); node:SetAttribute("MaxHP", hp); node:SetAttribute("Meteor", true)
@@ -660,3 +663,14 @@ if TCS.ChatVersion == Enum.ChatVersion.TextChatService then
 else
 	Players.PlayerAdded:Connect(function(plr) plr.Chatted:Connect(function(m) if m:sub(1, 1) == "/" then runText(plr, m) end end) end)
 end
+
+-- ===== Ore rocks sit properly on the ground (also fixes rocks in a world saved earlier) =====
+task.spawn(function()
+	local world = workspace:WaitForChild("MiningWorld")
+	while not world:GetAttribute("Ready") do task.wait(0.2) end
+	local ground = CS:GetTagged("IslandGround")
+	table.insert(ground, workspace.Terrain)
+	for _, node in CS:GetTagged("OreNode") do
+		if node:IsDescendantOf(world) then Models.SeatNode(node, ground) end
+	end
+end)

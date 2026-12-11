@@ -127,7 +127,9 @@ end
 local baseC0 = setmetatable({}, {__mode = "k"})
 local function swingArm(char)
 	local torso = char and char:FindFirstChild("Torso")
-	local m = torso and torso:FindFirstChild("Right Shoulder"); if not m then return end
+	local m = torso and torso:FindFirstChild("Right Shoulder")
+	if not m then local ua = char and char:FindFirstChild("RightUpperArm"); m = ua and ua:FindFirstChild("RightShoulder") end -- R15
+	if not m then return end
 	baseC0[m] = baseC0[m] or m.C0
 	local base = baseC0[m]
 	local up = TS:Create(m, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base * CFrame.Angles(0, 0, 0.95)})

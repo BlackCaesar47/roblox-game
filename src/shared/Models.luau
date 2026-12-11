@@ -205,6 +205,35 @@ end
 
 -- ================= ROCK NODE LOOK =================
 -- Re-dresses an ore node (the big rock you mine) to match its ore. Server only.
+-- Put an ore rock exactly on the ground under it: its bottom sits on the surface (not buried, not floating)
+-- and it tilts with the slope. Everything attached to the rock (crystals, nuggets) moves with it.
+-- includeList = the ground to look for (island ground parts, or terrain). Returns false if no ground was found.
+function M.SeatNode(node, includeList, maxTilt)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = includeList
+	params.IgnoreWater = true
+	local p = node.Position
+	local hit = workspace:Raycast(Vector3.new(p.X, p.Y + 120, p.Z), Vector3.new(0, -400, 0), params)
+	if not hit then return false end
+	local up = hit.Normal
+	local limit = math.cos(math.rad(maxTilt or 35)) -- very steep spots: tilt only part of the way
+	if up.Y < limit then up = up:Lerp(Vector3.yAxis, 0.5).Unit end
+	local look = node.CFrame.LookVector
+	local fwd = look - up * look:Dot(up)
+	if fwd.Magnitude < 0.01 then fwd = Vector3.zAxis - up * up.Z end
+	fwd = fwd.Unit
+	local rightV = fwd:Cross(up)
+	local sink = math.min(0.5, node.Size.Y * 0.1) -- a little into the ground so no gap shows under it
+	local newCF = CFrame.fromMatrix(hit.Position + up * (node.Size.Y / 2 - sink), rightV, up)
+	local old = node.CFrame
+	for _, d in node:GetDescendants() do
+		if d:IsA("BasePart") then d.CFrame = newCF * old:ToObjectSpace(d.CFrame) end
+	end
+	node.CFrame = newCF
+	return true
+end
+
 function M.DressNode(node, oreName, rng)
 	for _, c in node:GetChildren() do if c.Name == "Deco" or c:IsA("Light") or c:IsA("ParticleEmitter") then c:Destroy() end end
 	local o = C.OreInfo[oreName]

@@ -428,6 +428,7 @@ function M.Build()
 			{r = 24, y = h, jit = 0.1, yj = 3}, {r = 14, y = h - 12, jit = 0.1, yj = 1},
 		}, 10, function(ri, y) return ri == 4 and rgb(60, 30, 25) or jitterCol(rgb(78, 66, 64), 0.1) end, Mat.Basalt, at + V3(0, h * 0.4, 0))
 		local lava = cyl(f, "Lava", 30, 1, at + V3(0, h - 9, 0), rgb(255, 100, 25), Mat.Neon); glow(lava, rgb(255, 110, 30), 70, 3)
+		for k = 1, 10, 2 do floatRock(f, pts[4][k] + V3(0, 1.2, 0), rng:NextNumber(5, 8), rgb(55, 45, 42), Mat.Basalt) end -- jagged crater rim
 		local smoke = Instance.new("Smoke", lava); smoke.Size, smoke.RiseVelocity, smoke.Color, smoke.Opacity = 30, 14, rgb(60, 55, 55), 0.25
 		local sparks = Instance.new("ParticleEmitter"); sparks.Rate, sparks.Lifetime, sparks.Speed, sparks.SpreadAngle = 40, NumberRange.new(1.5, 3), NumberRange.new(25, 45), Vector2.new(25, 25)
 		sparks.Acceleration, sparks.LightEmission, sparks.Color = V3(0, -25, 0), 1, ColorSequence.new(rgb(255, 200, 80), rgb(255, 80, 20))
@@ -469,6 +470,107 @@ function M.Build()
 	end
 
 	-- ===== Islands =====
+	-- ===== Ember Atoll pieces (volcanic island details) =====
+	local basalt, basaltDark, lavaC = rgb(62, 54, 52), rgb(40, 35, 34), rgb(255, 110, 30)
+	-- a glowing crack in the ground: a few thin glowing pieces in a zig-zag
+	local function lavaCrack(parent, at, len)
+		local p = at
+		local ang = rng:NextNumber(0, math.pi * 2)
+		for k = 1, rng:NextInteger(3, 5) do
+			ang += rng:NextNumber(-0.7, 0.7)
+			local seg = rng:NextNumber(len * 0.2, len * 0.35)
+			local q = p + V3(math.cos(ang), 0, math.sin(ang)) * seg
+			local a, b = onGround(p) + V3(0, 0.12, 0), onGround(q) + V3(0, 0.12, 0)
+			local c = D("LavaCrack", V3(rng:NextNumber(0.5, 1.1), 0.25, (b - a).Magnitude + 0.6), CFrame.lookAt((a + b) / 2, b), lavaC, Mat.Neon, parent)
+			if k == 1 then glow(c, lavaC, 14, 0.8) end
+			p = q
+		end
+	end
+	-- glowing crystals sticking out of the ground
+	local function crystalCluster(parent, at, size, onTop)
+		size = size or 1
+		local cols = {rgb(255, 90, 40), rgb(255, 150, 50), rgb(255, 60, 70)}
+		for k = 1, rng:NextInteger(4, 7) do
+			local h = rng:NextNumber(3, 8) * size
+			local spot = at + V3(rng:NextNumber(-2.5, 2.5), 0, rng:NextNumber(-2.5, 2.5)) * size
+			local base = onTop and spot or onGround(spot)
+			local cf = CF(base) * CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6.28), rng:NextNumber(-0.5, 0.5))
+			local c = D("Crystal", V3(1.1 * size, h, 1.1 * size), cf * CF(0, h / 2 - 0.6, 0), cols[rng:NextInteger(1, #cols)], Mat.Neon, parent)
+			c.Transparency = 0.1
+			if k == 1 then glow(c, rgb(255, 120, 50), 18 * size, 1.2) end
+		end
+	end
+	-- a small volcanic plant: dark spiky leaves with glowing tips
+	local function volcPlant(parent, at)
+		local g = onGround(at)
+		for k = 1, rng:NextInteger(4, 6) do
+			local a, h = k / 5 * math.pi * 2 + rng:NextNumber(-0.3, 0.3), rng:NextNumber(1.6, 3)
+			local cf = CF(g) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(rng:NextNumber(25, 45)), 0, 0) * CF(0, h / 2, 0)
+			D("Leaf", V3(0.25, h, 0.7), cf, rgb(70, 32, 26), Mat.SmoothPlastic, parent)
+			D("Tip", V3(0.3, 0.4, 0.3), cf * CF(0, h / 2, 0), rgb(255, 130, 40), Mat.Neon, parent)
+		end
+	end
+	-- a small crater: a ring of stones round a dark, smoking, faintly glowing hole
+	local function crater(parent, at, rad)
+		for k = 1, 9 do
+			local a = k / 9 * math.pi * 2 + rng:NextNumber(-0.15, 0.15)
+			lowRock(parent, onGround(at + V3(math.cos(a), 0, math.sin(a)) * rad), rng:NextNumber(rad * 0.35, rad * 0.6), basalt, Mat.Basalt)
+		end
+		local g = onGround(at)
+		cyl(parent, "CraterFloor", rad * 1.7, 0.5, g + V3(0, 0.15, 0), basaltDark, Mat.Basalt)
+		local hot = cyl(parent, "CraterGlow", rad * 0.7, 0.4, g + V3(0, 0.3, 0), lavaC, Mat.Neon); glow(hot, lavaC, rad * 2, 1)
+		local sm = Instance.new("Smoke", hot); sm.Size, sm.RiseVelocity, sm.Opacity, sm.Color = rad, 6, 0.2, rgb(70, 65, 65)
+	end
+	-- a natural rock arch: two rock pillars and a rock across the top
+	local function rockArch(parent, at, span)
+		local a = rng:NextNumber(0, math.pi)
+		local side = V3(math.cos(a), 0, math.sin(a)) * span / 2
+		local h = span * 0.75
+		for s = -1, 1, 2 do
+			local b = onGround(at + side * s)
+			for k = 0, 2 do floatRock(parent, b + V3(0, k * h / 3 + h / 6, 0), span * 0.38, basalt, Mat.Basalt) end
+		end
+		local top = (onGround(at + side) + onGround(at - side)) / 2 + V3(0, h, 0)
+		for k = -1, 1 do floatRock(parent, top + side * (k * 0.55), span * 0.42, basalt:Lerp(basaltDark, 0.3), Mat.Basalt) end
+	end
+	-- a small cave: a big rock mound with a dark opening and a red glow inside
+	local function cave(parent, at)
+		local g = onGround(at)
+		local mound = lowRock(parent, g, rng:NextNumber(30, 38), basalt, Mat.Basalt)
+		local face = rng:NextNumber(0, math.pi * 2)
+		local out = V3(math.cos(face), 0, math.sin(face))
+		local mouth = g + out * 13 + V3(0, 4.5, 0)
+		local rp = RaycastParams.new(); rp.FilterType = Enum.RaycastFilterType.Include; rp.FilterDescendantsInstances = {mound}
+		local hit = workspace:Raycast(g + V3(0, 4.5, 0) + out * 40, -out * 40, rp)
+		if hit then mouth = hit.Position + out * 0.25 end -- on the outside of the rock
+		local hole = D("CaveOpening", V3(9, 9, 0.6), CFrame.lookAt(mouth, mouth + out), rgb(10, 8, 8), Mat.SmoothPlastic, parent)
+		local deep = D("CaveGlow", V3(5, 5, 0.3), CFrame.lookAt(mouth - out * 0.4, mouth + out), rgb(160, 40, 20), Mat.Neon, parent)
+		deep.Transparency = 0.5; glow(deep, rgb(255, 80, 30), 16, 1)
+		for s = -1, 1, 2 do floatRock(parent, mouth + out * 0.8 + out:Cross(V3(0, 1, 0)) * s * 5.5 + V3(0, -1.5, 0), 6, basaltDark, Mat.Basalt) end
+		floatRock(parent, mouth + out * 0.8 + V3(0, 5, 0), 8, basaltDark, Mat.Basalt)
+	end
+	-- a raised rocky platform with a ramp up, a good lookout spot
+	local function platform(parent, at)
+		local g = onGround(at)
+		local h, w = 9, 30
+		local top = g + V3(0, h + 1, 0)
+		local slab = D("Platform", V3(h + 2, w, w), CF(g + V3(0, h / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), basalt, Mat.Basalt, parent)
+		slab.Shape = Enum.PartType.Cylinder; slab.CanCollide = true
+		for k = 1, 7 do
+			local a = k / 7 * math.pi * 2
+			lowRock(parent, onGround(g + V3(math.cos(a), 0, math.sin(a)) * (w / 2 + 1)), rng:NextNumber(7, 12), basalt:Lerp(basaltDark, 0.4), Mat.Basalt)
+		end
+		local dir = V3(1, 0, 0)
+		local rampLen = 22
+		local foot = onGround(g + dir * (w / 2 + rampLen))
+		local r = Instance.new("WedgePart"); r.Anchored = true; r.Name = "Ramp"; r.Material = Mat.Basalt; r.Color = basaltDark
+		r.Size = V3(8, math.max(1, top.Y - foot.Y), rampLen)
+		r.CFrame = CF(V3((g + dir * (w / 2 + rampLen / 2)).X, (top.Y + foot.Y) / 2, (g + dir * (w / 2 + rampLen / 2)).Z)) * CFrame.Angles(0, -math.pi / 2, 0)
+		r.Parent = parent
+		crystalCluster(parent, top + V3(-6, 0, 4), 0.8, true)
+		return top
+	end
+
 	local decorate = { -- per island: tree builder, how many, and extra scattered details
 		{tree = oak,      trees = 30, extra = function(f, p) if rng:NextNumber() < 0.5 then flowers(f, p) else campfire(f, p + V3(0, 0.3, 0)) end end, extras = 14},
 		{tree = palm,     trees = 30, extra = coral,      extras = 26},
@@ -476,7 +578,13 @@ function M.Build()
 			for _ = 1, rng:NextInteger(2, 4) do lowRock(f, onGround(p + V3(rng:NextNumber(-6, 6), 0, rng:NextNumber(-6, 6))), rng:NextNumber(3, 6), rgb(110, 114, 124), Mat.Slate, rgb(244, 248, 252)) end
 			if rng:NextNumber() < 0.3 then iceSpike(f, p) end
 		end, extras = 16},
-		{tree = deadTree, trees = 22, extra = function(f, p) local v = D("Vent", V3(3, 1, 3), CF(p + V3(0, 0.3, 0)), rgb(40, 35, 35), Mat.Basalt, f); local s = Instance.new("Smoke", v); s.Size, s.RiseVelocity, s.Opacity, s.Color = 6, 8, 0.3, rgb(80, 75, 75) end, extras = 14},
+		{tree = deadTree, trees = 18, extra = function(f, p) -- smoking vents, volcanic plants, glowing crystals, cracks
+			local roll = rng:NextNumber()
+			if roll < 0.25 then local v = D("Vent", V3(3, 1, 3), CF(p + V3(0, 0.3, 0)), rgb(40, 35, 35), Mat.Basalt, f); local s = Instance.new("Smoke", v); s.Size, s.RiseVelocity, s.Opacity, s.Color = 6, 8, 0.3, rgb(80, 75, 75)
+			elseif roll < 0.6 then volcPlant(f, p)
+			elseif roll < 0.8 then crystalCluster(f, p, rng:NextNumber(0.6, 1))
+			else lavaCrack(f, p, rng:NextNumber(14, 26)) end
+		end, extras = 30},
 		{tree = function(f, b) spire(f, b, rgb(170, 90, 255)) end, trees = 26, extra = voidCrack, extras = 30},
 		{tree = mushroom, trees = 18, extra = runeCircle, extras = 6},
 	}
@@ -499,9 +607,15 @@ function M.Build()
 			local dx, dz = x - pos.X, z - pos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
 			local t = d / edgeR(math.atan2(dz, dx))
-			if t >= 1 then return math.max(-14, 1.5 - (t - 1) * 70) end -- beach sloping under the sea
+			if t >= 1 then return math.max(-14, 1.5 - (t - 1) * (i == 4 and 30 or 70)) end -- beach sloping under the sea
 			local hill = maxH * (1 - t) ^ 0.9 * (0.5 + 1.0 * (math.noise(x / 120 + seed, z / 120 - seed, 0.5) + 0.5))
 			hill += 7 * math.noise(x / 45, z / 45, seed) + 3 * math.noise(x / 17, z / 17, seed + 3)
+			if i == 4 then -- Ember Atoll: rocky ridges and small valleys, with flat shelves left for mining
+				local ridge = 1 - math.abs(math.noise(x / 90 + seed, z / 90 - seed, 1.7)) * 2.2
+				hill += 16 * math.max(0, ridge) ^ 3 * (1 - t) ^ 0.5
+				hill -= 6 * math.max(0, math.noise(x / 70, z / 70, seed + 5)) -- valleys
+				if math.noise(x / 140, z / 140, seed + 9) > 0.12 then hill = hill * 0.35 + math.floor(hill / 7 + 0.5) * 7 * 0.65 end -- flat shelves
+			end
 			local land = 3 + math.max(0, hill)
 			if t > 0.8 then land = land + (1.5 - land) * smooth((t - 0.8) / 0.2) end -- sandy beach band
 			if plazaH then
@@ -518,14 +632,15 @@ function M.Build()
 		local groundF = Instance.new("Folder"); groundF.Name = "Ground"; groundF.Parent = f
 		CS:AddTag(groundF, "IslandGround")
 		local pl = look.Parts
-		local G = 34
+		local G = i == 4 and 26 or 34 -- Ember Atoll gets finer ground for smoother hills and coast
 		local n = math.ceil(r * 1.45 / G)
 		local verts = {}
 		for ix = -n, n do
 			verts[ix] = {}
 			for iz = -n, n do
-				local jx = math.noise(ix * 0.73 + seed, iz * 0.61, 7.7) * G * 0.45
-				local jz = math.noise(ix * 0.57, iz * 0.69 - seed, 3.3) * G * 0.45
+				local jamt = i == 4 and 0.3 or 0.45 -- less jitter = less spiky, triangular coastline
+				local jx = math.noise(ix * 0.73 + seed, iz * 0.61, 7.7) * G * jamt
+				local jz = math.noise(ix * 0.57, iz * 0.69 - seed, 3.3) * G * jamt
 				local x, z = pos.X + ix * G + jx, pos.Z + iz * G + jz
 				if math.abs(ix * G) < 70 and math.abs(iz * G) < 70 then x, z = pos.X + ix * G, pos.Z + iz * G end
 				verts[ix][iz] = V3(x, heightAt(x, z), z)
@@ -569,7 +684,7 @@ function M.Build()
 		end
 		if i == 1 then waterDisc("Pond", freeSpot(0.3, 0.6), 44, rgb(70, 160, 200), Mat.Glass, 0.3) end
 		if i == 2 then for _ = 1, 4 do waterDisc("Lagoon", freeSpot(0.25, 0.7), rng:NextNumber(36, 64), rgb(70, 200, 210), Mat.Glass, 0.3) end end
-		if i == 4 then for _ = 1, 8 do glow(waterDisc("LavaPool", freeSpot(0.2, 0.8), rng:NextNumber(14, 30), rgb(255, 110, 30), Mat.Neon), rgb(255, 110, 30), 20, 1) end end
+		if i == 4 then for _ = 1, 4 do glow(waterDisc("LavaPool", freeSpot(0.2, 0.8), rng:NextNumber(12, 22), rgb(255, 110, 30), Mat.Neon), rgb(255, 110, 30), 20, 1) end end
 		if i == 3 then for _ = 1, 4 do waterDisc("IcePatch", freeSpot(0.2, 0.8), rng:NextNumber(24, 50), rgb(180, 220, 245), Mat.Ice, 0.1) end end
 
 		local function group(name, parent) local m = Instance.new("Model"); m.Name = name; m.Parent = parent; return m end
@@ -581,6 +696,7 @@ function M.Build()
 		local deco = decorate[i]
 		local function onLand(p) local y = groundY(p.X, p.Z); return y and y > 1.5 and V3(p.X, y, p.Z) or nil end
 		local rocksF, treesF, detailsF = folder("Rocks"), folder("Trees"), folder("Details")
+		local formations = {} -- big rock spots; some ores are placed next to these
 		-- rocks of all sizes: small ones, boulders and a few huge outcrops (snow on top at Frostpeak)
 		local rockCol, rockMat = pl.Cliff[2]:Lerp(rgb(128, 124, 118), 0.4), pl.Cliff[1]
 		local snowCap = i == 3 and rgb(244, 248, 252) or nil
@@ -589,12 +705,52 @@ function M.Build()
 			if g then
 				local s = k <= 5 and rng:NextNumber(20, 36) or (k <= 14 and rng:NextNumber(8, 16) or rng:NextNumber(3, 7))
 				lowRock(rocksF, g, s, rockCol, rockMat, snowCap)
+				if k <= 5 then table.insert(formations, g) end
 			end
 		end
 		-- flat grass patches with uneven edges, like the reference
 		if pl.Patch then
 			local pf = folder("Patches")
 			for _ = 1, 18 do local g = onLand(freeSpot(0.12, 0.85)); if g then patch(pf, g, rng:NextNumber(8, 20), jitterCol(pl.Patch, 0.06), Mat.Grass) end end
+		end
+		if i == 4 then -- Ember Atoll: places to explore + rocky coast + lava details round the volcano
+			local ex = folder("Exploration")
+			local function spot() for _ = 1, 20 do local q = onLand(freeSpot(0.3, 0.75)); if q then return q end end end
+			local q = spot(); if q then cave(group("Cave", ex), q); table.insert(formations, q) end
+			q = spot(); if q then rockArch(group("RockArch", ex), q, rng:NextNumber(20, 26)); table.insert(formations, q) end
+			q = spot(); if q then rockArch(group("RockArch", ex), q, rng:NextNumber(16, 20)) end
+			q = spot(); if q then platform(group("RaisedPlatform", ex), q); table.insert(formations, q) end
+			q = spot(); if q then crystalCluster(group("CrystalFormation", ex), q, 2.2); table.insert(formations, q) end
+			q = spot(); if q then crater(group("Crater", ex), q, rng:NextNumber(9, 13)); table.insert(formations, q) end
+			for _ = 1, 3 do q = spot(); if q then crater(group("SmallCrater", ex), q, rng:NextNumber(5, 7)) end end
+			q = spot(); if q then -- a bigger lava pool ringed by rocks
+				local lp = group("LavaPool", ex)
+				local d = cyl(lp, "Lava", 34, 0.6, q + V3(0, 0.35, 0), lavaC, Mat.Neon); glow(d, lavaC, 40, 1.5)
+				for k = 1, 10 do local a = k / 10 * math.pi * 2; lowRock(lp, onGround(q + V3(math.cos(a), 0, math.sin(a)) * 18), rng:NextNumber(5, 9), basalt, Mat.Basalt) end
+			end
+			-- rocky coastline: rocks half in the water all round the edge
+			local coast = folder("CoastRocks")
+			for k = 1, 26 do
+				local a = k / 26 * math.pi * 2 + rng:NextNumber(-0.08, 0.08)
+				local d = edgeR(a) * rng:NextNumber(0.95, 1.04)
+				local c = pos + V3(math.cos(a) * d, 0, math.sin(a) * d)
+				lowRock(coast, V3(c.X, groundY(c.X, c.Z) or 0, c.Z), rng:NextNumber(6, 15), basalt, Mat.Basalt)
+			end
+			-- round the volcano: rock outcrops on its lower sides, lava pools at its foot, glowing cracks
+			local vf = folder("VolcanoDetails")
+			for k = 1, 10 do
+				local a = k / 10 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+				lowRock(vf, onGround(landmarkAt + V3(math.cos(a), 0, math.sin(a)) * rng:NextNumber(112, 130)), rng:NextNumber(10, 20), basalt:Lerp(basaltDark, 0.3), Mat.Basalt)
+			end
+			for k = 1, 4 do
+				local a = k / 4 * math.pi * 2 + 0.5
+				local c = onGround(landmarkAt + V3(math.cos(a), 0, math.sin(a)) * rng:NextNumber(132, 145))
+				local d = cyl(vf, "LavaPool", rng:NextNumber(12, 20), 0.6, c + V3(0, 0.35, 0), lavaC, Mat.Neon); glow(d, lavaC, 22, 1)
+			end
+			for _ = 1, 6 do
+				local a = rng:NextNumber(0, math.pi * 2)
+				lavaCrack(vf, landmarkAt + V3(math.cos(a), 0, math.sin(a)) * rng:NextNumber(125, 160), rng:NextNumber(18, 30))
+			end
 		end
 		for _ = 1, deco.trees do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.tree(group("Tree", treesF), g, rng:NextNumber(11, 17)) end end
 		for _ = 1, deco.extras do local g = onLand(freeSpot(0.1, 0.85)); if g then deco.extra(group("Detail", detailsF), g) end end
@@ -676,11 +832,18 @@ function M.Build()
 			local made = 0
 			for _ = 1, C.NodesPerIsland * 3 do
 				if made >= C.NodesPerIsland then break end
-				local g = onLand(freeSpot(0.15, 0.82))
+				local spot = freeSpot(0.12, 0.88)
+				if #formations > 0 and rng:NextNumber() < 0.35 then -- some ores next to rock formations
+					local fp = formations[rng:NextInteger(1, #formations)]
+					local a = rng:NextNumber(0, math.pi * 2)
+					spot = fp + V3(math.cos(a), 0, math.sin(a)) * rng:NextNumber(14, 24)
+				end
+				local g = onLand(spot)
 				if g then
 					local s = rng:NextNumber(4.5, 7.5)
 					local node = P("OreNode", V3(s, s * 0.75, s), CF(g.X, g.Y + s * 0.375 - 0.6, g.Z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), rgb(120, 120, 120), Mat.Slate, nf)
 					local o = C.RollOre(isl, 1, function() return rng:NextNumber() end)
+					Models.SeatNode(node, {groundF}) -- bottom on the real ground, tilted with the slope
 					Models.DressNode(node, o.Name, rng)
 					node:SetAttribute("Island", i)
 					local hp = math.floor(isl.NodeHP * o.HPMult)
