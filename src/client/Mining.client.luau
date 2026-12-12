@@ -125,17 +125,114 @@ end
 
 -- swing animation: raise the arm, chop down, come back up (R6 Right Shoulder)
 local baseC0 = setmetatable({}, {__mode = "k"})
+-- ===== Pickaxe swing: wind-up, a powerful diagonal swing, smooth recovery, with a purple energy slash =====
+local fxFolder = Instance.new("Folder"); fxFolder.Name = "SwingFX"; fxFolder.Parent = workspace
+local RunService = game:GetService("RunService")
+local PURPLE, VIOLET, LAVENDER, WHITEP = Color3.fromRGB(165, 70, 255), Color3.fromRGB(120, 50, 230), Color3.fromRGB(225, 190, 255), Color3.fromRGB(245, 225, 255)
+local function seq(a, b) return ColorSequence.new(a, b) end
+local function nseq(...) local k = {...}; local pts = {}; for i2 = 1, #k, 2 do table.insert(pts, NumberSequenceKeypoint.new(k[i2], k[i2 + 1])) end; return NumberSequence.new(pts) end
+-- the trail rig lives on the pickaxe handle (made once per pickaxe, on this screen only)
+local function swingRig(tool)
+	local h = tool and tool:FindFirstChild("Handle"); if not h then return end
+	local rig = h:FindFirstChild("SlashRig")
+	if rig then return rig end
+	rig = Instance.new("Folder"); rig.Name = "SlashRig"; rig.Parent = h
+	local top = h.Size.Y / 2
+	local function att(y) local a = Instance.new("Attachment"); a.Position = Vector3.new(0, y, 0); a.Parent = h; return a end
+	local function trail(a0, a1, col, t0, life, w0, w1)
+		local t = Instance.new("Trail"); t.Attachment0, t.Attachment1 = a0, a1
+		t.Color, t.Transparency, t.Lifetime, t.LightEmission, t.LightInfluence = col, t0, life, 1, 0
+		t.WidthScale = nseq(0, w0, 1, w1); t.FaceCamera = false; t.MinLength = 0.05; t.Enabled = false; t.Parent = rig
+		return t
+	end
+	local tip = att(top + 0.15)
+	-- 1 main bright slash, 2 wider see-through violet, 3 thin glowing lavender streak
+	trail(att(top * 0.15), att(top + 0.2), seq(PURPLE, VIOLET), nseq(0, 0.05, 0.6, 0.35, 1, 1), 0.3, 1, 0.4)
+	trail(att(-top * 0.35), att(top + 0.55), seq(VIOLET, Color3.fromRGB(80, 30, 170)), nseq(0, 0.55, 1, 1), 0.34, 1, 0.6)
+	trail(att(top - 0.1), att(top + 0.12), seq(WHITEP, LAVENDER), nseq(0, 0, 0.5, 0.3, 1, 1), 0.26, 1, 0.2)
+	-- 4 purple sparks trailing behind
+	local sp = Instance.new("ParticleEmitter"); sp.Rate, sp.Lifetime, sp.Speed, sp.SpreadAngle = 0, NumberRange.new(0.2, 0.4), NumberRange.new(2, 6), Vector2.new(180, 180)
+	sp.Color, sp.LightEmission, sp.Size, sp.Transparency = seq(LAVENDER, PURPLE), 1, nseq(0, 0.22, 1, 0), nseq(0, 0, 1, 1); sp.Name = "Sparks"; sp.Parent = tip
+	rig:SetAttribute("Tip", true)
+	local tipRef = Instance.new("ObjectValue"); tipRef.Name = "TipRef"; tipRef.Value = tip; tipRef.Parent = rig
+	return rig
+end
+local function setSlash(rig, on)
+	if not rig then return end
+	for _, t in rig:GetChildren() do if t:IsA("Trail") then t.Enabled = on end end
+	local tip = rig:FindFirstChild("TipRef") and rig.TipRef.Value
+	local sp = tip and tip:FindFirstChild("Sparks"); if sp then sp.Rate = on and 70 or 0 end
+end
+-- small flickering lightning bolts that run along the slash (inside the trail)
+local function bolt(points)
+	for k = 1, #points - 1 do
+		local a, b = points[k], points[k + 1]
+		local len = (b - a).Magnitude; if len < 0.05 then continue end
+		local p = Instance.new("Part"); p.Anchored, p.CanCollide, p.CanQuery, p.CastShadow = true, false, false, false
+		p.Material = Enum.Material.Neon; p.Color = math.random() < 0.3 and WHITEP or PURPLE
+		p.Size = Vector3.new(math.random(8, 18) / 100, math.random(8, 18) / 100, len); p.CFrame = CFrame.lookAt((a + b) / 2, b); p.Parent = fxFolder
+		Debris:AddItem(p, math.random(5, 11) / 100)
+	end
+end
+local function lightningAlong(samples)
+	if #samples < 2 then return end
+	local pts = {}
+	local n = #samples
+	for k = math.max(1, n - 4), n do
+		local jitter = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 0.9
+		table.insert(pts, samples[k] + jitter)
+	end
+	bolt(pts)
+end
+local swinging = {}
 local function swingArm(char)
 	local torso = char and char:FindFirstChild("Torso")
 	local m = torso and torso:FindFirstChild("Right Shoulder")
 	if not m then local ua = char and char:FindFirstChild("RightUpperArm"); m = ua and ua:FindFirstChild("RightShoulder") end -- R15
 	if not m then return end
+	if swinging[m] then return end -- one swing at a time; the next click starts a fresh one
+	swinging[m] = true
 	baseC0[m] = baseC0[m] or m.C0
 	local base = baseC0[m]
-	local up = TS:Create(m, TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base * CFrame.Angles(0, 0, 0.95)})
-	local down = TS:Create(m, TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {C0 = base * CFrame.Angles(0, 0, -0.75)})
-	local back = TS:Create(m, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base})
-	up:Play(); up.Completed:Wait(); down:Play(); down.Completed:Wait(); back:Play()
+	local tool = char:FindFirstChildOfClass("Tool")
+	local rig = tool and tool.Name == "Pickaxe" and swingRig(tool)
+	local tip = rig and rig:FindFirstChild("TipRef") and rig.TipRef.Value
+	-- 1 wind-up (0.12s): pull the pickaxe up and back over the shoulder
+	local wind = TS:Create(m, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = base * CFrame.Angles(-0.35, 0.15, 1.35)})
+	wind:Play(); wind.Completed:Wait()
+	-- 2 main swing (0.20s): a heavy diagonal arc down and across
+	setSlash(rig, true)
+	local swing = TS:Create(m, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {C0 = base * CFrame.Angles(0.45, -0.2, -0.85)})
+	swing:Play()
+	local samples, t0 = {}, os.clock()
+	while os.clock() - t0 < 0.2 do
+		if tip and tip.Parent then
+			table.insert(samples, tip.WorldPosition)
+			if #samples >= 2 and math.random() < 0.7 then lightningAlong(samples) end
+		end
+		RunService.RenderStepped:Wait()
+	end
+	-- 3 recovery: trail fades (0.3s) while the arm eases back to idle
+	setSlash(rig, false)
+	local back = TS:Create(m, TweenInfo.new(0.22, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {C0 = base})
+	back:Play(); back.Completed:Wait()
+	swinging[m] = nil
+end
+-- purple energy burst where the pickaxe hits
+local function purpleImpact(pos)
+	local ball = Instance.new("Part"); ball.Shape = Enum.PartType.Ball; ball.Anchored, ball.CanCollide, ball.CanQuery, ball.CastShadow = true, false, false, false
+	ball.Material = Enum.Material.Neon; ball.Color = PURPLE; ball.Size = Vector3.new(1, 1, 1); ball.CFrame = CFrame.new(pos); ball.Transparency = 0.1; ball.Parent = fxFolder
+	TS:Create(ball, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = Vector3.new(6, 6, 6), Transparency = 1}):Play()
+	local l = Instance.new("PointLight"); l.Color, l.Range, l.Brightness = PURPLE, 14, 3; l.Parent = ball
+	local a = Instance.new("Attachment"); a.Parent = ball
+	local e = Instance.new("ParticleEmitter"); e.Rate, e.Lifetime, e.Speed, e.SpreadAngle = 0, NumberRange.new(0.25, 0.5), NumberRange.new(10, 20), Vector2.new(180, 180)
+	e.Color, e.LightEmission, e.Size, e.Transparency, e.Drag = seq(LAVENDER, PURPLE), 1, nseq(0, 0.35, 1, 0), nseq(0, 0, 1, 1), 4; e.Parent = a
+	e:Emit(18)
+	for _ = 1, 3 do -- a few sparks of lightning from the hit
+		local dir = Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5).Unit
+		bolt({pos, pos + dir * 1.2 + Vector3.new(0, 0.3, 0), pos + dir * 2.4})
+	end
+	Debris:AddItem(ball, 0.6)
 end
 
 local function hitEffects(node, dmg, mine)
@@ -143,6 +240,7 @@ local function hitEffects(node, dmg, mine)
 	local col = crystalColor(node)
 	local top = node.Position + Vector3.new(0, node.Size.Y * 0.35, 0)
 	burst(top, col, 12, 22, 0.35, false)
+	purpleImpact(node.Position + Vector3.new(0, node.Size.Y * 0.2, 0))
 	flash(node); shakeNode(node)
 	if not mine then mineSound(top, 0.8) end -- your own clicks already played it
 	if dmg then popNumber(top + Vector3.new(0, 1.5, 0), "-" .. dmg, Color3.fromRGB(255, 230, 140)) end
@@ -232,7 +330,7 @@ mineBtn.Activated:Connect(function()
 	if (look - root.Position).Magnitude > 0.5 then root.CFrame = CFrame.lookAt(root.Position, look) end
 	mineSound(root.Position, 0.6) -- every click plays the mining sound
 	task.spawn(swingArm, char)
-	task.delay(0.22, function() R.Swing:FireServer(node) end) -- counts when the pickaxe lands
+	task.delay(0.3, function() R.Swing:FireServer(node) end) -- counts when the pickaxe lands (after wind-up + swing)
 	task.delay(math.max(cd, 0.3), function() if session == s then showButton() end end)
 end)
 
