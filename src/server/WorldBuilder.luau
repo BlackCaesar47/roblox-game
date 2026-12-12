@@ -814,7 +814,7 @@ function M.Build()
 	end
 
 	local decorate = { -- per island: tree builder, how many, and extra scattered details
-		{tree = oak,      trees = 12, extra = function(f, p) if rng:NextNumber() < 0.5 then flowers(f, p) else campfire(f, p + V3(0, 0.3, 0)) end end, extras = 14},
+		{tree = oak,      trees = 0, extra = function(f, p) flowers(f, p) end, extras = 8}, -- Starter Cove trees come from its own blocky woods
 		{tree = palm,     trees = 16, extra = coral,      extras = 12},
 		{tree = pine,     trees = 22, extra = function(f, p) -- little groups of snow-capped rocks
 			for _ = 1, rng:NextInteger(2, 4) do lowRock(f, onGround(p + V3(rng:NextNumber(-6, 6), 0, rng:NextNumber(-6, 6))), rng:NextNumber(3, 6), rgb(110, 114, 124), Mat.Slate, rgb(244, 248, 252)) end
@@ -877,6 +877,54 @@ function M.Build()
 		local groundF = Instance.new("Folder"); groundF.Name = "Ground"; groundF.Parent = f
 		CS:AddTag(groundF, "IslandGround")
 		local pl = look.Parts
+		if i == 1 then
+			-- Starter Cove like Nihal's poster: chunky grass terraces with grey stone cliff sides, sand at the shore.
+			-- Each terrace step is 6.5 studs so players can always jump up it.
+			local CELL, STEP = 12, 6.5
+			local function cellTop(cx, cz)
+				local x, z = pos.X + (cx + 0.5) * CELL, pos.Z + (cz + 0.5) * CELL
+				local h = heightAt(x, z)
+				if h < 0.4 then return nil end
+				local level = math.max(0, math.floor((h - 1.5) / STEP + 0.5))
+				local dx, dz = x - pos.X, z - pos.Z
+				local t = math.sqrt(dx * dx + dz * dz) / edgeR(math.atan2(dz, dx))
+				return 2 + level * STEP, (level == 0 or t > 0.86) and "sand" or "grass"
+			end
+			curHeight = function(x, z)
+				local dx, dz = x - pos.X, z - pos.Z
+				if dx * dx + dz * dz > (r * 2) ^ 2 then return nil end
+				local top = cellTop(math.floor(dx / CELL), math.floor(dz / CELL))
+				return top or heightAt(x, z)
+			end
+			local n = math.ceil(r * 1.5 / CELL)
+			local grass, stone, sand = pl.Ground[2], rgb(126, 128, 122), pl.Beach[2]
+			for cz = -n, n do
+				local cx = -n
+				while cx <= n do
+					local top, kind = cellTop(cx, cz)
+					if not top then cx += 1 else
+						local start = cx
+						while cx + 1 <= n do
+							local t2, k2 = cellTop(cx + 1, cz)
+							if t2 ~= top or k2 ~= kind then break end
+							cx += 1
+						end
+						local len = (cx - start + 1) * CELL
+						local midX = pos.X + (start + cx + 1) / 2 * CELL
+						local midZ = pos.Z + (cz + 0.5) * CELL
+						local bodyH = top + 10
+						if kind == "sand" then
+							P("Sand", V3(len, bodyH, CELL), CF(midX, top - bodyH / 2, midZ), jitterCol(sand, 0.03), Mat.Sand, groundF)
+						else
+							P("Cliff", V3(len, bodyH - 1.4, CELL), CF(midX, top - 1.4 - (bodyH - 1.4) / 2, midZ), jitterCol(stone, 0.05), Mat.Slate, groundF)
+							P("Grass", V3(len, 1.4, CELL), CF(midX, top - 0.7, midZ), jitterCol(grass, 0.04), Mat.Grass, groundF)
+						end
+						nParts += 2; if nParts % 150 == 0 then task.wait() end
+						cx += 1
+					end
+				end
+			end
+		else
 		local G = i == 4 and 30 or 34 -- ground triangle size (smaller = smoother but heavier)
 		local n = math.ceil(r * 1.45 / G)
 		local verts = {}
@@ -905,6 +953,7 @@ function M.Build()
 				end
 			end
 		end
+		end -- (end of: terraces for Starter Cove / triangles for the other islands)
 
 		local dir = i == 1 and V3(0, 0, 1) or V3(-pos.X, 0, -pos.Z).Unit
 		local right = dir:Cross(V3(0, 1, 0))
@@ -927,7 +976,7 @@ function M.Build()
 			local p = cyl(f, name, size, 0.6, g + V3(0, 0.45, 0), color, mat); p.Transparency = transp or 0; p.CanCollide = false
 			return p
 		end
-		if i == 1 then waterDisc("Pond", freeSpot(0.3, 0.6), 44, rgb(70, 160, 200), Mat.Glass, 0.3) end
+
 		if i == 2 then for _ = 1, 4 do waterDisc("Lagoon", freeSpot(0.25, 0.7), rng:NextNumber(36, 64), rgb(70, 200, 210), Mat.Glass, 0.3) end end
 		if i == 4 then for _ = 1, 4 do glow(waterDisc("LavaPool", freeSpot(0.2, 0.8), rng:NextNumber(12, 22), rgb(255, 110, 30), Mat.Neon), rgb(255, 110, 30), 20, 1) end end
 		if i == 3 then for _ = 1, 4 do waterDisc("IcePatch", freeSpot(0.2, 0.8), rng:NextNumber(24, 50), rgb(180, 220, 245), Mat.Ice, 0.1) end end
@@ -986,27 +1035,157 @@ function M.Build()
 		local plazaEdge = function(toward) local d = V3(toward.X - pos.X, 0, toward.Z - pos.Z).Unit; return onGround(pos + d * 62) end
 		local paths = folder("Paths")
 
-		if i == 1 then -- Starter Cove: grassland - forests, flower fields, waterfall + river, arch, mountain, mining camp, hidden cave
-			for _ = 1, 3 do local q = spot(0.3, 0.8, 60); if q then treeCluster(treesF, q, rng:NextInteger(7, 11), oak, 26) end end
-			for _ = 1, 3 do local q = spot(0.2, 0.7, 50); if q then flowerField(group("FlowerField", ex), q, rng:NextNumber(12, 18)) end end
-			local wq = spot(0.35, 0.6)
-			if wq then
-				waterfall(group("Waterfall", ex), wq, 26, rgb(120, 118, 112), Mat.Slate)
-				local a = math.atan2(wq.Z - pos.Z, wq.X - pos.X) + rng:NextNumber(-0.5, 0.5)
-				local mouth = coastPoint(a, 1.02)
-				local river = group("River", ex)
-				windingPath(river, wq, V3(mouth.X, 0, mouth.Z), 7, rgb(90, 180, 220), Mat.Glass, 0.25, 0.25)
-				local mid = wq:Lerp(V3(mouth.X, wq.Y, mouth.Z), 0.45)
-				local across = V3(mouth.X - wq.X, 0, mouth.Z - wq.Z).Unit:Cross(V3(0, 1, 0))
-				bridge(group("Bridge", ex), onGround(mid + across * 8), onGround(mid - across * 8), rgb(140, 100, 65), Mat.WoodPlanks)
-				table.insert(formations, wq)
+		if i == 1 then -- Starter Cove like Nihal's poster: lighthouse, waterfall + stream, cottages, blocky trees, hidden cave, fishing pier, stone paths
+			local toCoast = function(p) return V3(p.X - pos.X, 0, p.Z - pos.Z).Unit end
+			-- blocky tree: square trunk and 2-3 stacked leaf cubes
+			local function blockTree(parent, g, h)
+				local m = Instance.new("Model"); m.Name = "Tree"; m.Parent = parent
+				D("Trunk", V3(1.8, h * 0.55, 1.8), CF(g + V3(0, h * 0.27, 0)), rgb(110, 78, 50), Mat.Wood, m)
+				local greens = {rgb(64, 140, 60), rgb(84, 160, 66), rgb(52, 118, 52)}
+				local s0 = rng:NextNumber(7, 10)
+				for k = 0, rng:NextInteger(1, 2) do
+					local s = s0 * (1 - k * 0.28)
+					local c = P("Leaves", V3(s, s * 0.8, s), CF(g + V3(rng:NextNumber(-1, 1), h * 0.55 + k * s0 * 0.55, rng:NextNumber(-1, 1))) * CFrame.Angles(0, rng:NextNumber(0, 1.5), 0), greens[rng:NextInteger(1, 3)], Mat.Grass, m)
+					c.CanCollide = false
+				end
 			end
-			local q = spot(0.4, 0.75); if q then rockArch(group("RockArch", ex), q, 22, rgb(130, 128, 120), Mat.Slate); table.insert(formations, q) end
-			q = spot(0.45, 0.75); if q then miniMountain(group("Mountain", ex), q, 48, 52, rgb(115, 120, 105), rgb(100, 160, 80), Mat.Slate, 0.15); table.insert(formations, q + V3(52, 0, 0)) end
-			q = spot(0.3, 0.7); if q then local c = miningCamp(group("MiningCamp", ex), q); table.insert(formations, c); windingPath(paths, plazaEdge(c), c, 6, rgb(150, 115, 75), Mat.Ground) end
-			q = spot(0.5, 0.8); if q then cave(group("HiddenCave", ex), q, rgb(120, 118, 112), Mat.Slate, rgb(255, 200, 120)); table.insert(formations, q) end
-			if wq then windingPath(paths, plazaEdge(wq), wq, 6, rgb(150, 115, 75), Mat.Ground) end
-			rockyCoast(12, rgb(128, 124, 118), Mat.Slate)
+			-- cosy wooden cottage with a sloped roof, warm windows and a lantern
+			local function cottage(parent, g, face)
+				local m = Instance.new("Model"); m.Name = "Cottage"; m.Parent = parent
+				local cf = CFrame.lookAt(g, g + face)
+				P("Walls", V3(14, 8, 10), cf * CF(0, 4, 0), rgb(150, 105, 65), Mat.WoodPlanks, m)
+				P("Base", V3(15, 1, 11), cf * CF(0, 0.5, 0), rgb(120, 120, 118), Mat.Cobblestone, m)
+				for s = -1, 1, 2 do
+					local w = Instance.new("WedgePart"); w.Anchored = true; w.Size = V3(15.5, 5, 6); w.Color = rgb(150, 70, 45); w.Material = Mat.WoodPlanks
+					w.CFrame = cf * CF(0, 10.5, s * 3) * CFrame.Angles(0, s > 0 and 0 or math.pi, 0); w.Parent = m
+				end
+				P("Chimney", V3(2, 6, 2), cf * CF(4.5, 12, 1), rgb(120, 110, 105), Mat.Brick, m)
+				D("Door", V3(2.6, 5, 0.3), cf * CF(0, 2.5, -5.1), rgb(95, 62, 38), Mat.Wood, m)
+				for s = -1, 1, 2 do glow(D("Window", V3(2.2, 2, 0.2), cf * CF(s * 4, 4.5, -5.1), rgb(255, 210, 130), Mat.Neon, m), rgb(255, 200, 120), 12, 0.8) end
+				glow(D("Lantern", V3(0.7, 0.9, 0.7), cf * CF(2.2, 5.8, -5.5), rgb(255, 200, 110), Mat.Neon, m), rgb(255, 190, 110), 14, 1)
+				return m
+			end
+			local function lantern(parent, g)
+				D("Post", V3(0.5, 5, 0.5), CF(g + V3(0, 2.5, 0)), rgb(80, 60, 40), Mat.Wood, parent)
+				glow(D("Lamp", V3(0.9, 1, 0.9), CF(g + V3(0, 5.3, 0)), rgb(255, 205, 120), Mat.Neon, parent), rgb(255, 195, 120), 16, 1)
+			end
+			-- stone path from a to b: flat tiles, with a step block wherever it climbs a terrace
+			local function stonePath(parent, a, b)
+				local dist = (V3(b.X, 0, b.Z) - V3(a.X, 0, a.Z)).Magnitude
+				local n2 = math.floor(dist / 5)
+				local dir = (V3(b.X, 0, b.Z) - V3(a.X, 0, a.Z)).Unit
+				local prevY
+				for s = 0, n2 do
+					local p = a + dir * (s * 5)
+					local y = (groundY(p.X, p.Z) or 2) + 0.15
+					P("PathTile", V3(4.6, 0.3, 4.6), CF(p.X, y, p.Z) * CFrame.Angles(0, rng:NextNumber(-0.15, 0.15), 0), jitterCol(rgb(170, 165, 155), 0.06), Mat.Cobblestone, parent)
+					if prevY and math.abs(y - prevY) > 1 then -- a step half way up so it's easy to walk
+						local lo, hi = math.min(y, prevY), math.max(y, prevY)
+						local q = p - dir * 2.5
+						P("Step", V3(4.6, (hi - lo) / 2, 3), CF(q.X, lo + (hi - lo) / 4, q.Z), rgb(150, 145, 138), Mat.Cobblestone, parent)
+					end
+					if s % 6 == 3 then lantern(parent, V3(p.X, y, p.Z) + dir:Cross(V3(0, 1, 0)) * 3.5) end
+					prevY = y
+				end
+			end
+			-- find a spot with a tall drop in front of it (for the waterfall / cave)
+			local function cliffSpot(minDrop, minD, maxD)
+				local best, bestDrop, bestDir
+				for _ = 1, 120 do
+					local q = islandPoint(minD, maxD)
+					local h0 = groundY(q.X, q.Z)
+					if h0 and (q - pos).Magnitude > 85 and (V3(q.X, 0, q.Z) - V3(landmarkAt.X, 0, landmarkAt.Z)).Magnitude > 60 then
+						local d = toCoast(q)
+						local h1 = groundY(q.X + d.X * 14, q.Z + d.Z * 14)
+						if h1 and h1 > 1 and h0 - h1 >= minDrop and h0 - h1 > (bestDrop or 0) then best, bestDrop, bestDir = q, h0 - h1, d end
+					end
+				end
+				return best, bestDir, bestDrop
+			end
+			-- waterfall from a high terrace into a pool, then a stream down to the sea
+			local wq, wd = cliffSpot(6.5 * 1.9, 0.2, 0.55)
+			if wq then
+				local wf = group("Waterfall", ex)
+				local top = groundY(wq.X, wq.Z)
+				local foot = wq + wd * 14
+				local footY = groundY(foot.X, foot.Z)
+				local fall = D("Waterfall", V3(9, top - footY + 1, 1.4), CFrame.lookAt(V3(wq.X + wd.X * 6.5, (top + footY) / 2, wq.Z + wd.Z * 6.5), V3(foot.X, (top + footY) / 2, foot.Z)), rgb(120, 205, 240), Mat.Glass, wf)
+				fall.Transparency = 0.25
+				local mist = Instance.new("ParticleEmitter"); mist.Rate, mist.Lifetime, mist.Speed, mist.SpreadAngle = 14, NumberRange.new(1, 2), NumberRange.new(2, 4), Vector2.new(60, 20)
+				mist.Size, mist.Transparency, mist.Color = NumberSequence.new(1.5, 4), NumberSequence.new(0.5, 1), ColorSequence.new(rgb(235, 248, 255))
+				local mp = D("Mist", V3(1, 1, 1), CF(foot.X, footY + 1, foot.Z), rgb(255, 255, 255), Mat.SmoothPlastic, wf); mp.Transparency = 1; mist.Parent = mp
+				local pool = D("Pool", V3(18, 0.6, 18), CF(foot.X, footY + 0.35, foot.Z), rgb(90, 195, 230), Mat.Glass, wf); pool.Transparency = 0.2
+				for k = 1, 6 do local a = k / 6 * math.pi * 2; P("PoolStone", V3(3, 1.6, 3), CF(foot.X + math.cos(a) * 10, footY + 0.6, foot.Z + math.sin(a) * 10) * CFrame.Angles(0, a, 0), rgb(140, 140, 135), Mat.Slate, wf) end
+				-- the stream: flat water steps down to the shore, with small falls at each terrace
+				local p, prevY = foot + wd * 12, footY
+				for _ = 1, 40 do
+					local y = groundY(p.X, p.Z)
+					if not y or y < 1.2 then break end
+					local wcf = CFrame.lookAt(V3(p.X, y + 0.3, p.Z), V3(p.X + wd.X, y + 0.3, p.Z + wd.Z))
+					local seg = D("Stream", V3(7, 0.4, 12.5), wcf, rgb(95, 195, 230), Mat.Glass, wf); seg.Transparency = 0.2
+					if prevY - y > 1 then
+						local f2 = D("SmallFall", V3(7, prevY - y, 0.8), CFrame.lookAt(V3(p.X - wd.X * 6, (prevY + y) / 2 + 0.3, p.Z - wd.Z * 6), V3(p.X, (prevY + y) / 2 + 0.3, p.Z)), rgb(130, 210, 240), Mat.Glass, wf)
+						f2.Transparency = 0.25
+					end
+					prevY = y
+					wd = (wd + V3(rng:NextNumber(-0.25, 0.25), 0, rng:NextNumber(-0.25, 0.25))).Unit
+					p = p + wd * 12
+				end
+				table.insert(formations, wq)
+				stonePath(paths, plazaEdge(foot), foot - wd * 6)
+			end
+			-- hidden cave in a cliff face, with torches either side
+			local cq, cd = cliffSpot(6.5 * 0.9, 0.45, 0.8)
+			if cq then
+				local cv = group("HiddenCave", ex)
+				local lowY = groundY(cq.X + cd.X * 14, cq.Z + cd.Z * 14)
+				local face = V3(cq.X + cd.X * 6.6, lowY, cq.Z + cd.Z * 6.6)
+				local look = CFrame.lookAt(face, face + cd)
+				D("CaveMouth", V3(7, math.min(6, groundY(cq.X, cq.Z) - lowY - 0.5), 1.2), look * CF(0, math.min(6, groundY(cq.X, cq.Z) - lowY - 0.5) / 2, 0.2), rgb(18, 15, 14), Mat.SmoothPlastic, cv)
+				for s = -1, 1, 2 do
+					P("ArchStone", V3(1.6, 6.5, 1.6), look * CF(s * 4.3, 3.25, -0.6), rgb(110, 108, 104), Mat.Cobblestone, cv)
+					D("Torch", V3(0.35, 2.2, 0.35), look * CF(s * 5.6, 3.2, -1), rgb(90, 60, 35), Mat.Wood, cv)
+					local fl = D("Flame", V3(0.6, 0.8, 0.6), look * CF(s * 5.6, 4.6, -1), rgb(255, 160, 60), Mat.Neon, cv); glow(fl, rgb(255, 160, 70), 14, 1.2)
+					Instance.new("Fire", fl).Size = 2
+				end
+				P("Crate", V3(2.4, 2.4, 2.4), look * CF(-6.5, 1.2, -2.5) * CFrame.Angles(0, 0.4, 0), rgb(140, 100, 60), Mat.WoodPlanks, cv)
+				table.insert(formations, face - cd * 8)
+				stonePath(paths, plazaEdge(face), face - cd * 4)
+			end
+			-- two cottages on the terraces
+			for k = 1, 2 do
+				local q = spot(0.25, 0.55, 55)
+				if q then cottage(group("Cottage", ex), q, (pos - q) * V3(1, 0, 1)); stonePath(paths, plazaEdge(q), q + (pos - q).Unit * 8) end
+			end
+			-- fishing pier off the beach
+			local a = rng:NextNumber(0, math.pi * 2)
+			local shore = coastPoint(a, 0.97)
+			local out = V3(math.cos(a), 0, math.sin(a))
+			local pier = group("FishingPier", ex)
+			for k = 0, 9 do
+				local p = shore + out * (k * 3.2)
+				P("Plank", V3(6, 0.4, 3), CFrame.lookAt(V3(p.X, 2.4, p.Z), V3(p.X + out.X, 2.4, p.Z + out.Z)), jitterCol(rgb(140, 100, 62), 0.06), Mat.WoodPlanks, pier)
+				if k % 3 == 0 then for s = -1, 1, 2 do D("Post", V3(0.7, 6, 0.7), CF(p + out:Cross(V3(0, 1, 0)) * s * 3 + V3(0, 0.5, 0)), rgb(95, 68, 45), Mat.Wood, pier) end end
+			end
+			lantern(pier, shore + out * 29 + V3(0, 2.6, 0))
+			-- blocky trees in small woods, bushes and flowers
+			for _ = 1, 5 do
+				local q = spot(0.2, 0.8, 45)
+				if q then
+					for _ = 1, rng:NextInteger(4, 7) do
+						local g = onGround(q + V3(rng:NextNumber(-18, 18), 0, rng:NextNumber(-18, 18)))
+						if g.Y > 4 then blockTree(treesF, g, rng:NextNumber(10, 15)) end
+					end
+				end
+			end
+			for _ = 1, 14 do
+				local g = onLand(freeSpot(0.15, 0.85))
+				if g and g.Y > 4 then
+					if rng:NextNumber() < 0.5 then D("Bush", V3(4, 3, 4), CF(g + V3(0, 1.3, 0)) * CFrame.Angles(0, rng:NextNumber(0, 1.5), 0), rgb(70, 150, 62), Mat.Grass, detailsF)
+					else flowers(detailsF, g) end
+				end
+			end
+			stonePath(paths, plazaEdge(landmarkAt), landmarkAt + (pos - landmarkAt).Unit * 16)
 
 		elseif i == 2 then -- Coral Isle: tropical - lagoons, coral everywhere, giant coral, arch, coral cave, waterfall, seashell, coral garden, palm beach
 			for _ = 1, 3 do local q = spot(0.25, 0.65, 60); if q then lagoon(group("Lagoon", ex), q, rng:NextNumber(18, 30), rgb(70, 210, 215), Mat.Glass, rgb(242, 224, 178), Mat.Sand, 0.3) end end
