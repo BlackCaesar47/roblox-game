@@ -89,7 +89,7 @@ function M.Build()
 		local w = Instance.new("WedgePart"); w.Anchored = true; w.Color = color; w.Material = mat
 		w.TopSurface, w.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		w.Parent = parent
-		nParts += 1; if nParts % 400 == 0 then task.wait() end
+		nParts += 1; if nParts % 150 == 0 then task.wait() end -- small breaks so Studio doesn't freeze or crash
 		return w
 	end
 	local function tri(parent, a, b, c, color, mat, thick, inside)
@@ -176,7 +176,7 @@ function M.Build()
 		local mm = placeMesh((cap and "SnowRock" or "Rock") .. rng:NextInteger(1, 3), parent, base, s * 0.7, {Rock = {color, mat}})
 		if mm then return mm end
 		local m = Instance.new("Model"); m.Name = "Rock"; m.Parent = parent
-		local k = rng:NextInteger(6, 8)
+		local k = rng:NextInteger(5, 6) -- fewer faces per rock = lighter
 		local rot = rng:NextNumber(0, 6.28)
 		local h = s * rng:NextNumber(0.55, 0.9)
 		local stretch = rng:NextNumber(0.8, 1.3)
@@ -832,6 +832,7 @@ function M.Build()
 	}
 
 	for i, isl in C.Islands do
+		print(("Building island %d of %d: %s ..."):format(i, #C.Islands, isl.Name))
 		local pos, r, look = isl.Pos, isl.Radius, isl.Look
 		local f = Instance.new("Folder"); f.Name = isl.Name; f.Parent = world
 
@@ -876,7 +877,7 @@ function M.Build()
 		local groundF = Instance.new("Folder"); groundF.Name = "Ground"; groundF.Parent = f
 		CS:AddTag(groundF, "IslandGround")
 		local pl = look.Parts
-		local G = i == 4 and 26 or 30 -- finer ground = smoother hills and coastline
+		local G = i == 4 and 30 or 34 -- ground triangle size (smaller = smoother but heavier)
 		local n = math.ceil(r * 1.45 / G)
 		local verts = {}
 		for ix = -n, n do
@@ -944,7 +945,7 @@ function M.Build()
 		-- rocks of all sizes: small ones, boulders and a few huge outcrops (snow on top at Frostpeak)
 		local rockCol, rockMat = pl.Cliff[2]:Lerp(rgb(128, 124, 118), 0.4), pl.Cliff[1]
 		local snowCap = i == 3 and rgb(244, 248, 252) or nil
-		for k = 1, 18 do -- (fewer loose rocks now that every island has rock groups, coasts and landmarks)
+		for k = 1, 12 do -- (fewer loose rocks now that every island has rock groups, coasts and landmarks)
 			local g = onLand(freeSpot(0.1, 0.88))
 			if g then
 				local s = k <= 5 and rng:NextNumber(20, 36) or (k <= 14 and rng:NextNumber(8, 16) or rng:NextNumber(3, 7))
