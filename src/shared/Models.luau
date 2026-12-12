@@ -134,7 +134,7 @@ function M.Crystal(parent, base, w, h, color, glassy)
 	return first
 end
 
-function M.Ore(oreName, kind, mutation)
+function M.Ore(oreName, kind, mutation, scale)
 	local o = C.OreInfo[oreName]
 	local col = o and o.Color or rgb(200, 200, 200)
 	local mut = mutation and C.Mutations[mutation]
@@ -166,14 +166,25 @@ function M.Ore(oreName, kind, mutation)
 		local root = M.Crystal(m, CF(0, -0.45, 0) * CFrame.Angles(0.15, 0.3, -0.12), 0.38, 0.7, col, glassy); m.PrimaryPart = root
 		M.Crystal(m, CF(0.28, -0.45, 0.1) * CFrame.Angles(0.2, 1.2, 0.5), 0.2, 0.3, col, glassy)
 	else
-		-- big faceted crystal leaning a little, with smaller ones around its foot, on a dark rock base
-		local rock = rgb(70, 64, 66):Lerp(col, 0.12)
-		local base = part(m, V3(0.95, 0.4, 0.85), CF(0, -0.75, 0) * CFrame.Angles(0.1, 0.5, 0.05), rock, Mat.Rock); m.PrimaryPart = base
-		part(m, V3(0.6, 0.35, 0.55), CF(0.3, -0.7, -0.25) * CFrame.Angles(0.3, 1.2, 0.2), rock:Lerp(Color3.new(0, 0, 0), 0.2), Mat.Rock)
-		M.Crystal(m, CF(-0.05, -0.65, 0) * CFrame.Angles(0.08, 0.2, -0.14), 0.5 + rIdx * 0.02, 1.0 + rIdx * 0.06, col, glassy)
-		M.Crystal(m, CF(0.3, -0.65, 0.12) * CFrame.Angles(0.2, 1.1, 0.55), 0.3, 0.55, col, glassy)
-		if rIdx >= 2 then M.Crystal(m, CF(-0.3, -0.65, -0.18) * CFrame.Angles(-0.3, 2.2, -0.5), 0.26, 0.45, col, glassy) end
-		if rIdx >= 4 then M.Crystal(m, CF(0.05, -0.65, -0.32) * CFrame.Angles(-0.55, 0.4, 0.1), 0.22, 0.4, col, glassy) end
+		-- like Nihal's ore picture: a chunky rounded rock tinted by the ore, with faceted crystals of the ore poking out
+		local rock = rgb(74, 68, 72):Lerp(col, 0.28)
+		local base = part(m, V3(1.5, 0.55, 1.3), CF(0, -0.68, 0) * CFrame.Angles(0, 0.4, 0), rock, Mat.Slate); m.PrimaryPart = base
+		part(m, V3(1.15, 0.5, 1.05), CF(0.05, -0.32, -0.02) * CFrame.Angles(0.12, 1.1, -0.08), rock:Lerp(Color3.new(1, 1, 1), 0.06), Mat.Slate)
+		part(m, V3(0.75, 0.42, 0.7), CF(-0.05, -0.02, 0.04) * CFrame.Angles(-0.1, 0.3, 0.15), rock:Lerp(Color3.new(0, 0, 0), 0.08), Mat.Slate)
+		for k = 1, 3 do -- lumps round the side so it reads as a mound, not a box
+			local a = k * 2.1 + 0.4
+			part(m, V3(0.55, 0.4, 0.5), CF(math.cos(a) * 0.55, -0.55, math.sin(a) * 0.5) * CFrame.Angles(rng:NextNumber(-0.4, 0.4), a, rng:NextNumber(-0.4, 0.4)), rock:Lerp(Color3.new(0, 0, 0), 0.12), Mat.Slate)
+		end
+		-- crystals: one big one near the top, the rest smaller, all pointing outward
+		local spots = {{0, 0.12, 0, 0.0, 0.34, 0.5}, {0.45, -0.35, 0.2, 0.55, 0.24, 0.36}, {-0.42, -0.3, 0.25, -0.5, 0.22, 0.32},
+			{0.15, -0.38, -0.48, 0.5, 0.2, 0.3}, {-0.3, -0.1, -0.3, -0.4, 0.18, 0.26}, {0.3, -0.05, 0.3, 0.35, 0.16, 0.24}, {-0.55, -0.5, -0.2, -0.7, 0.14, 0.2}}
+		local n = math.clamp(3 + rIdx, 4, #spots)
+		for k = 1, n do
+			local sp = spots[k]
+			local tilt = CFrame.Angles(rng:NextNumber(-0.25, 0.25) + (sp[3] * 0.9), rng:NextNumber(0, 6.28), -sp[4] * 0.9)
+			M.Crystal(m, CF(sp[1], sp[2], sp[3]) * tilt, sp[5], sp[6], col, glassy)
+		end
+		if rIdx >= 3 then light(base, o.Glow or col, 6, 0.9) end
 	end
 	if rIdx >= 4 then light(m.PrimaryPart, o.Glow or col, 7, 1.1) end
 	if rIdx >= 5 then -- sparkles for Legendary / Mythical
@@ -200,6 +211,7 @@ function M.Ore(oreName, kind, mutation)
 		end
 	end
 	for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide, p.Massless, p.CanQuery, p.CanTouch = false, true, false, false end end
+	if scale and scale ~= 1 then m:ScaleTo(scale) end -- heavier ores look bigger
 	return m
 end
 

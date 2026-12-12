@@ -70,6 +70,8 @@ local function makeSlot(tool)
 		Font = Enum.Font.GothamBlack, TextSize = 12, TextStrokeTransparency = 0.4, TextXAlignment = Enum.TextXAlignment.Left}, btn)
 	local count = new("TextLabel", {Size = UDim2.new(1, -4, 0, 16), Position = UDim2.new(0, 0, 1, -17), BackgroundTransparency = 1, Text = "", TextColor3 = Th.Text,
 		Font = Enum.Font.GothamBlack, TextSize = 13, TextStrokeTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Right}, btn)
+	local kg = new("TextLabel", {Size = UDim2.new(1, -4, 0, 13), Position = UDim2.new(0, 3, 1, -30), BackgroundTransparency = 1, Text = "", TextColor3 = Color3.fromRGB(190, 220, 255),
+		Font = Enum.Font.GothamBold, TextSize = 10, TextStrokeTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Left}, btn) -- weight of the stack
 	local star = new("TextLabel", {Size = UDim2.fromOffset(18, 18), Position = UDim2.new(1, -19, 0, 1), BackgroundTransparency = 1, Text = "★", TextColor3 = Th.Gold,
 		Font = Enum.Font.GothamBlack, TextSize = 16, TextStrokeTransparency = 0.4, Visible = false}, btn)
 	btn.Activated:Connect(function() toggle(tool) end)
@@ -79,7 +81,7 @@ local function makeSlot(tool)
 		local ok, msg = Act:InvokeServer("Favorite", key)
 		if msg then U.toast(msg, ok and Th.Gold or Color3.fromRGB(255, 130, 130)) end
 	end)
-	slots[tool] = {btn = btn, count = count, star = star, stroke = stroke, num = num, key = key}
+	slots[tool] = {btn = btn, count = count, star = star, stroke = stroke, num = num, key = key, kg = kg}
 end
 
 local queued = false
@@ -103,6 +105,8 @@ local function refresh()
 		local d = U.Data
 		if s.key and d then
 			s.count.Text = "x" .. C.Short(d.Items[s.key] or 0)
+			local w = d.Weights and d.Weights[s.key]
+			s.kg.Text = w and C.FmtKg(w * (d.Items[s.key] or 0)) or ""
 			s.star.Visible = d.Favs[s.key] and true or false
 		end
 		if equipped then s.stroke.Color = Th.Gold; s.stroke.Transparency = 0

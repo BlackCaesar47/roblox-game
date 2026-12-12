@@ -20,7 +20,7 @@ local Data, Stamina, LastSwing, Boats = {}, {}, {}, {}
 local function newData()
 	return {Coins = C.WelcomeCoins, XP = 0, Level = 1, Items = {}, Favs = {}, Pickaxes = {["1"] = true}, Pickaxe = 1,
 		Ench = {Speed = 0, Power = 0, Frag = 0}, Islands = {["1"] = true, ["6"] = true}, Boats = {["1"] = true}, Boat = 1,
-		Spawn = 1, Found = {}, Relics = {}}
+		Spawn = 1, Found = {}, Relics = {}, Weights = {}} -- Weights[itemKey] = average kg of one ore in that stack
 end
 local function notify(plr, text, color, sfx) Notify:FireClient(plr, text, color or Color3.new(1, 1, 1), sfx) end
 local syncTools -- defined below (ores + fragments as tools in the hotbar)
@@ -95,10 +95,12 @@ local function itemOrder(a, b)
 	if ra ~= rb then return ra > rb end
 	return C.ItemValue(a) > C.ItemValue(b)
 end
-local function makeItemTool(key)
+local function makeItemTool(key, avgKg) -- avgKg = average weight of one ore in the stack (heavier = bigger)
 	local kind, name, mut = C.ParseKey(key)
 	local tool = Instance.new("Tool"); tool.CanBeDropped = false; tool:SetAttribute("ItemKey", key)
-	local m = Models.Ore(name, kind, mut)
+	local lo, hi = C.OreWeightRange(name)
+	local avg = avgKg or (lo + hi) / 2
+	local m = Models.Ore(name, kind, mut, kind == "ore" and math.clamp(0.75 + (avg - lo) / math.max(hi - lo, 0.01) * 0.6, 0.75, 1.35) or 1)
 	local handle = m.PrimaryPart; handle.Name = "Handle"
 	for _, p in m:GetChildren() do
 		if p:IsA("BasePart") and p ~= handle then local w = Instance.new("WeldConstraint"); w.Part0, w.Part1 = handle, p; w.Parent = p end
@@ -124,10 +126,12 @@ syncTools = function(plr)
 	table.sort(keys, itemOrder)
 	for _, key in keys do
 		local t = have[key]
-		if not t then t = makeItemTool(key); t.Parent = bp end
+		if not t then t = makeItemTool(key, d.Weights[key]); t.Parent = bp end
 		local _, name = C.ParseKey(key); local o = C.OreInfo[name]
 		t.Name = C.ItemName(key) .. " x" .. C.Short(d.Items[key])
-		t.ToolTip = (o and o.Rarity or "") .. " · $" .. C.Short(C.ItemValue(key)) .. " each" .. (d.Favs[key] and " · ⭐" or "")
+		local w = d.Weights[key]
+		t:SetAttribute("Weight", w and w * d.Items[key] or nil) -- total kg of the stack (shown in the toolbar)
+		t.ToolTip = (o and o.Rarity or "") .. " · $" .. C.Short(C.ItemValue(key)) .. " each" .. (w and (" · " .. C.FmtKg(w) .. " each") or "") .. (d.Favs[key] and " · ⭐" or "")
 	end
 end
 
@@ -206,7 +210,15 @@ end)
 -- ===== Items, XP, levels, collection =====
 local function addItem(plr, key, n)
 	local d = Data[plr]
-	d.Items[key] = (d.Items[key] or 0) + n
+	local old = d.Items[key] or 0
+	d.Items[key] = old + n
+	local kind0, name0 = C.ParseKey(key)
+	if kind0 == "ore" and n > 0 then -- every mined ore gets its own weight; keep the stack's average
+		local total = 0
+		for _ = 1, n do total += C.RollWeight(name0) end
+		local avg = d.Weights[key] or 0
+		d.Weights[key] = math.floor(((avg * math.max(old, 0)) + total) / (math.max(old, 0) + n) * 100 + 0.5) / 100
+	end
 	local kind, name = C.ParseKey(key)
 	local base = C.ItemKey(kind, name)
 	if not d.Found[base] then

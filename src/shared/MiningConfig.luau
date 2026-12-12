@@ -216,6 +216,22 @@ function C.ParseKey(key)
 	local parts = string.split(key, "|")
 	return parts[1], parts[2], parts[3]
 end
+-- Ore weights (kg): every ore you mine gets its own random weight in this range. Rarer ores are heavier,
+-- metal ores a bit heavier again. Shown in the toolbar.
+local WEIGHT_BY_RARITY = {{0.4, 1.2}, {0.6, 1.8}, {1, 2.8}, {1.5, 4}, {2.5, 6}, {4, 9}}
+function C.OreWeightRange(name)
+	local o = C.OreInfo[name]; if not o then return 0.5, 1 end
+	local r = WEIGHT_BY_RARITY[C.RarityIndex[o.Rarity] or 1] or WEIGHT_BY_RARITY[1]
+	local h = 0; for k = 1, #name do h = (h * 31 + name:byte(k)) % 1000 end
+	local f = (0.85 + (h % 31) / 100) * (o.Metal and 1.35 or 1) -- each ore type slightly different
+	return r[1] * f, r[2] * f
+end
+function C.RollWeight(name)
+	local lo, hi = C.OreWeightRange(name)
+	return math.floor((lo + (hi - lo) * math.random() ^ 1.6) * 100 + 0.5) / 100 -- heavy ones are rarer
+end
+function C.FmtKg(kg) return kg >= 100 and ("%d kg"):format(kg) or kg >= 10 and ("%.1f kg"):format(kg) or ("%.2f kg"):format(kg) end
+
 function C.ItemName(key)
 	local kind, name, mut = C.ParseKey(key)
 	local o, m = C.OreInfo[name], mut and C.Mutations[mut]
